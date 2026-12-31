@@ -182,7 +182,7 @@ test('multipart preserves binary bytes and rejects duplicate names without a par
 });
 
 test('existing aliases, anonymous response, login and PAT, permission errors and unsupported options', async t => {
-  const { call, admin, username, password } = await open(t);
+  const { call, request, admin, username, password } = await open(t);
   const current = api + 'user/current';
   const spaces = api + 'space';
   assert.equal((await call(spaces)).size, 4);
@@ -193,6 +193,10 @@ test('existing aliases, anonymous response, login and PAT, permission errors and
   await call(spaces + '/ABSENT', { headers: {}, status: 401 });
   await call(spaces + '/ABSENT', { status: 404 });
   assert.match(await call('/login.action', { headers: {} }), /<form/);
+  const form = new URLSearchParams({ username, password }).toString();
+  const page = await request('/login.action', post(form, 200, { 'Content-Type': 'application/x-www-form-urlencoded' }));
+  const cookie = page.headers.get('set-cookie').split(';')[0];
+  assert.equal((await call(current, { headers: { Cookie: cookie } })).username, username);
   const login = await call('/rest/auth/1/session', post({ username, password }, 200, {}));
   const browser = { Cookie: 'JSESSIONID=' + login.session.value };
   assert.equal((await call(current, { headers: browser })).username, username);
