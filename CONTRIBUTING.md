@@ -36,7 +36,7 @@ gh run list --event merge_group --json databaseId,headSha,status,conclusion,url
 
 ## 검증
 
-Node.js 24와 npm은 저장소 관리 도구용이다. WireMock 실행 환경은 별도로 정한다.
+Node.js 24로 저장소 관리 도구와 메모리 기반 API를 실행한다. WireMock 실행 환경은 별도로 정한다.
 
 ```powershell
 npm ci
@@ -45,7 +45,7 @@ npm test
 git diff --check
 ```
 
-이 검사는 이슈 정책과 커밋 출처 검사 도구를 검증하며 제품 API 호환성 검사가 아니다.
+이 검사는 이슈 정책, 커밋 출처 검사 도구와 메모리 기반 API를 검증한다. `npm run test:live`로 API 검사만 실행할 수 있다. 실제 제품 호환성은 별도 검증한다.
 
 ## AI commit provenance
 

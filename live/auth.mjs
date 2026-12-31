@@ -32,7 +32,8 @@ export function createAuth({ service, username, base, now }) {
 
   function route(ctx) {
     const { path, method, query, bytes, headers } = ctx;
-    if (path === '/login.jsp' || path === '/login.action') {
+    if (path === (service === 'jira' ? '/login.jsp' : '/login.action')) {
+      ctx.route = 'login';
       params(query);
       if (method === 'GET') {
         const form = '<!doctype html><html lang="ko"><meta charset="utf-8"><title>모의 로그인</title>'
@@ -46,6 +47,7 @@ export function createAuth({ service, username, base, now }) {
       unsupported();
     }
     if (path === '/rest/auth/1/session') {
+      ctx.route = 'session';
       params(query);
       if (method === 'POST') return login(json(bytes, ['username', 'password']));
       const kind = authenticate(ctx);
@@ -59,6 +61,7 @@ export function createAuth({ service, username, base, now }) {
     }
     const match = /^\/rest\/pat\/latest\/tokens(?:\/([1-9]\d*))?$/.exec(path);
     if (!match) return;
+    ctx.route = 'tokens';
     params(query);
     authenticate(ctx);
     if (match[1]) {

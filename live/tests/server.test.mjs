@@ -78,6 +78,12 @@ test('one-shot faults, fake delay, service isolation, request log and unsupporte
   await admin('fault', { delayMs: 5000 });
   await call(me);
   assert.deepEqual(delayed, [5000]);
+  await call('/__admin/scenarios/product-read/state', { method: 'PUT', body: { state: 'delay' } });
+  assert.equal((await call('/__admin/scenarios')).scenarios[0].state, 'delay');
+  await call(me);
+  await call('/__admin/scenarios/reset', { method: 'POST' });
+  await call(me);
+  assert.deepEqual(delayed, [5000, 1500]);
   await admin('fault', { status: 200 }, 400);
   assert.equal((await call('/unavailable/secret-value', { status: 404 })).mockError, 'UNSUPPORTED_REQUEST');
   await call(me + '?token=' + pat, { status: 404 });
