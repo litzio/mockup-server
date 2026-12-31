@@ -2,6 +2,7 @@ import { STATUS_CODES } from 'node:http';
 import { createAuth } from '../auth.mjs';
 import { fail, reply, unsupported } from '../http.mjs';
 import { page, seedConfluence } from './data.mjs';
+import { cqlSearch } from './cql.mjs';
 
 const paging = ['start', 'limit'];
 const listOptions = [...paging, 'expand'];
@@ -57,6 +58,18 @@ export function createConfluence(options) {
       return collection(db.records.filter(item => item.type === type && (status === 'any' || status === item.status)
         && (spaceKey === undefined || item.space.key === spaceKey) && (title === undefined || item.title === title))
         .map(db.render(expand)));
+    }
+    if (method === 'GET' && (path === 'content/search' || path === 'search')) {
+      const { cql, expand } = authorize('search', [...listOptions, 'cql']);
+      const items = cqlSearch(current, cql, db.parents, now());
+      if (path === 'content/search') return collection(items.map(db.render(expand)));
+      const fields = expand?.split(',').map(name => {
+        if (!name.startsWith('content.')) fail(400, 'Expected content expansion');
+        return name.slice(8);
+      }).join(',');
+      const render = db.render(fields);
+      const hits = items.map(item => ({ content: render(item), title: item.title, lastModified: item.version.when }));
+      return reply({ ...page(ctx, hits, base), totalSize: hits.length });
     }
     const match = /^content\/([1-9]\d*)(?:\/(.*))?$/.exec(path);
     if (!match) unsupported();
