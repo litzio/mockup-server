@@ -5,9 +5,11 @@ import { pathToFileURL } from 'node:url';
 import { HttpError, fail, integer, json, params, readBody, reply, send, unsupported } from './http.mjs';
 import { createJira } from './jira/index.mjs';
 import { createSharePoint } from './sharepoint/index.mjs';
+import { createConfluence } from './confluence/index.mjs';
 
 const services = {
   jira: { port: 9081, create: createJira },
+  confluence: { port: 9082, create: createConfluence },
   sharepoint: { port: 9083, create: createSharePoint },
 };
 const errors = {

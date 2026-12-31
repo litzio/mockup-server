@@ -4,19 +4,25 @@ import { startLive } from '../server.mjs';
 
 // Run the original modules unchanged. Their exact catalogue assertions use the original seed.
 const jira = await startLive({ examples: false, context: '/jira', delay: async () => {} });
+const confluence = await startLive({ service: 'confluence', examples: false, context: '/confluence' });
 try {
   const skip = [
     'checked-in generated WireMock', 'parameter order, equivalent encodings and strict unsupported',
     'reject unsupported methods', 'unsupported query/method/path shapes',
+    'C-GENERATED:', 'C-ERROR:', 'C-UNSUPPORTED:', 'C-ENCODING:',
   ].join('|');
   const files = ['current-user', 'numeric-alias', 'project-issue', 'search', 'current-user-search']
     .map(name => 'services/jira/tests/' + name + '.test.mjs');
+  for (const name of ['current-user', 'pagination', 'personal-space', 'space-page']) {
+    files.push('services/confluence/tests/' + name + '.test.mjs');
+  }
   const child = spawn(process.execPath, ['--test', '--test-isolation=none', '--test-concurrency=1',
     '--test-skip-pattern=' + skip, ...files], {
-    stdio: 'inherit', env: { ...process.env, JIRA_BASE_URL: jira.base },
+    stdio: 'inherit', env: { ...process.env, JIRA_BASE_URL: jira.base, CONFLUENCE_BASE_URL: confluence.base },
   });
   const [code] = await once(child, 'exit');
   if (code !== 0) process.exitCode = 1;
 } finally {
   await jira.close();
+  await confluence.close();
 }
