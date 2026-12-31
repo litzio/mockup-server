@@ -1,6 +1,7 @@
 import { empty, fail, json, required, unsupported } from '../http.mjs';
 import { commentRow, people } from './data.mjs';
 import { queryKeys, selectKeys } from './odata.mjs';
+import { attachmentRoute } from './files.mjs';
 
 const writable = fields => fields.filter(f => !f.ReadOnlyField && !f.Hidden);
 const key = f => f.EntityPropertyName + (f.TypeAsString === 'User' ? 'Id' : '');
@@ -113,6 +114,10 @@ export function itemRoute(ctx, list, path, db) {
   const row = list.rows.find(item => item.data.Id === Number(id));
   if (!row) fail(404, 'Item not found');
   if (child?.toLowerCase() === '/comments') return comments(ctx, list, row, db);
+  if (/^\/AttachmentFiles/i.test(child)) {
+    const listPath = list.meta.RootFolder.ServerRelativeUrl;
+    return attachmentRoute(ctx, child, row, { ...db, listPath }, () => updateTime(list, now, row));
+  }
   if (child) unsupported();
   if (method === 'GET') {
     return odata.entity(view(row, columns), columns, authorize('item', selectKeys));

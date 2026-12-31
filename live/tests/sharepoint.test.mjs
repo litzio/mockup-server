@@ -128,6 +128,54 @@ test('field creation, people search, ensureuser, create, stale and successful ME
   assert.equal((await call(list)).ItemCount, 540);
 });
 
+test('attachment lifetime and document library contents, overwrite and versions', async t => {
+  const { call, auth, admin } = await open(t);
+  const write = await writer(call, auth);
+  const attachments = items + '(3)/AttachmentFiles';
+  const add = attachments + "/add(FileName='별.txt')";
+  const target = attachments + "('별.txt')";
+  const saved = await call(add, post(write, Buffer.from('hello'), 201));
+  assert.equal(saved.FileName, '별.txt');
+  await call(add, post(write, 'again', 409));
+  assert.equal((await call(attachments)).value[0].FileName, saved.FileName);
+  assert.equal(await call(target + '/$value'), 'hello');
+  assert.equal((await call(items + '(3)')).Attachments, true);
+  await call(target, { method: 'DELETE', headers: write, status: 204 });
+  await call(target + '/$value', { status: 404 });
+  const folder = web + "/GetFolderByServerRelativeUrl('/sites/demo/Shared Documents')/Files";
+  const upload = folder + "/add(url='sky.txt',overwrite=true)";
+  const file = web + "/GetFileByServerRelativeUrl('/sites/demo/Shared Documents/sky.txt')";
+  await call(upload, post(write, 'v1', 201));
+  await call(upload.replace('true', 'false'), post(write, 'duplicate', 409));
+  await call(upload, post(write, 'v2'));
+  assert.deepEqual((await call(folder)).value[0], await call(file));
+  assert.equal(await call(file + '/$value'), 'v2');
+  assert.deepEqual((await call(file + '/versions')).value.map(v => v.VersionLabel), ['1.0', '2.0']);
+  assert.equal(await call(file + '/versions(1)/$value'), 'v1');
+  await admin('reset');
+  await call(file, { status: 404 });
+});
+
+test('multipart reads and independent item changes return per-request status', async t => {
+  const { call, auth, request } = await open(t);
+  const headers = { ...await writer(call, auth), 'Content-Type': 'multipart/mixed; boundary=sample' };
+  const part = 'Content-Type: application/http\r\nContent-Transfer-Encoding: binary\r\n\r\n';
+  const url = 'https://contoso.sharepoint.com' + items;
+  const merge = tag => '--edits\r\n' + part + 'POST ' + url + '(1) HTTP/1.1\r\n'
+    + 'X-HTTP-Method: MERGE\r\nIf-Match: "' + tag + '"\r\nContent-Type: application/json\r\n\r\n'
+    + JSON.stringify({ Title: 'Change ' + tag }) + '\r\n';
+  const body = '--sample\r\nContent-Type: multipart/mixed; boundary=edits\r\n\r\n'
+    + merge(1) + merge(9) + '--edits--\r\n--sample\r\n' + part + 'GET ' + url
+    + '(1)?$select=Title HTTP/1.1\r\n\r\n--sample\r\n' + part + 'GET ' + web + ' HTTP/1.1\r\n\r\n--sample--\r\n';
+  const result = await request(api + '$batch', post(headers, body));
+  assert.match(result.headers.get('content-type'), /multipart\/mixed/);
+  assert.deepEqual([...result.data.matchAll(/HTTP\/1\.1 (\d+)/g)].map(m => m[1]), ['204', '412', '200', '200']);
+  assert.match(result.data, /"Title":"Change 1"/);
+  const outside = body.replace('contoso.sharepoint.com', 'example.com');
+  await call(api + '$batch', post(headers, outside, 400));
+  await call(api + '$batch', post(headers, 'not a batch', 400));
+});
+
 test('comments, replies, counts and invalid requests', async t => {
   const { call, auth } = await open(t);
   const write = await writer(call, auth);

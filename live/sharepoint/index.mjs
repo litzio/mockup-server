@@ -3,6 +3,8 @@ import { createAuth } from '../auth.mjs';
 import { fail, integer, json, object, reply, required, unsupported } from '../http.mjs';
 import { fieldFromXml, people, seedSharePoint, sitePath, siteUrl, web } from './data.mjs';
 import { itemRoute, updateTime } from './items.mjs';
+import { documentRoute } from './files.mjs';
+import { batch } from './batch.mjs';
 import { odata, queryKeys, selectKeys } from './odata.mjs';
 
 const listSchema = { type: 'SP.List', fields: ['Id', 'Title', 'ItemCount', 'LastItemModifiedDate', 'BaseType', 'Hidden'],
@@ -89,6 +91,7 @@ function fieldRoute(ctx, list, tail, db) {
 export function createSharePoint({ service, base, started, now }) {
   const auth = createAuth({ service, base, username: people[0].Email, now });
   const lists = seedSharePoint(started);
+  const documents = new Map();
   const digests = new Map();
   const api = sitePath + '/_api/';
 
@@ -111,6 +114,10 @@ export function createSharePoint({ service, base, started, now }) {
       if (!digest || digest.auth !== ctx.auth || digest.until <= now()) fail(403, 'Invalid or expired request digest');
     }
     const db = { odata: output, write, now, nowISO: () => new Date(now()).toISOString() };
+    if (method === 'POST' && same(rest, '$batch')) {
+      write('batch');
+      return batch(ctx, route, error);
+    }
     if (method === 'POST' && same(rest, 'contextinfo')) {
       authorize('contextinfo');
       if (bytes.length) fail(400, 'Expected an empty request');
@@ -141,6 +148,7 @@ export function createSharePoint({ service, base, started, now }) {
       return output.result(picker(bytes));
     }
     if (!/^web\//i.test(rest)) unsupported();
+    if (/^web\/Get(Folder|File)ByServerRelativeUrl/i.test(rest)) return documentRoute(ctx, rest, documents, db);
     const { list, tail } = listPath(rest.slice(4), lists);
     if (method === 'GET' && !tail) return output.entity(listMeta(list), listSchema, authorize('list', selectKeys));
     if (/^\/fields/i.test(tail)) return fieldRoute(ctx, list, tail, db);
