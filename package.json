@@ -9,7 +9,7 @@
     "issues:test": "node --test scripts/issue-policy.test.mjs",
     "issues:labels": "node scripts/issues.mjs labels",
     "issue:create": "node scripts/issues.mjs create",
-    "test": "node --test --test-concurrency=2 scripts/issue-policy.test.mjs scripts/commit-provenance.test.mjs scripts/prepare-context.test.mjs scripts/offline/checksums.test.mjs scripts/acceptance/schema.test.mjs scripts/acceptance/report.test.mjs scripts/offline/bundle-scope.test.mjs",
+    "test": "node --test --test-concurrency=2 scripts/issue-policy.test.mjs scripts/commit-provenance.test.mjs scripts/prepare-context.test.mjs scripts/offline/checksums.test.mjs scripts/acceptance/schema.test.mjs scripts/acceptance/report.test.mjs scripts/offline/bundle-scope.test.mjs live/tests/*.test.mjs && node live/tests/v2.mjs",
     "test:services": "node scripts/test-services.mjs",
     "wait:services": "node scripts/wait-services.mjs",
     "test:acceptance": "node scripts/acceptance/run.mjs --owned"

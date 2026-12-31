@@ -76,11 +76,11 @@ export function createJira({ service, base, examples, now }) {
   const counters = new Map(projects.map(p => [p.key, issues.filter(i => i.fields.project.key === p.key).length]));
   const findIssue = key => issues.find(i => i.key === key || i.id === key);
 
-  function search(options) {
+  function search(options, emptySearch) {
     const { jql, fields, expand } = options;
     const { matches, order, personal } = compileJql(jql, me, now());
     const project = projection(fields, expand);
-    const found = issues.filter(matches).sort(order);
+    const found = emptySearch && personal ? [] : issues.filter(matches).sort(order);
     // Preserve the original two-row cap for personal searches and the projected empty page.
     const limit = personal || (!found.length && fields && Number(options.maxResults) === 100) ? 2 : 100;
     const result = page(found, options, 'issues', limit);
@@ -199,7 +199,7 @@ export function createJira({ service, base, examples, now }) {
     if (resource === 'search' && ['GET', 'POST'].includes(method)) {
       const keys = ['jql', 'fields', 'expand', ...paging];
       const options = authorize('search', method === 'GET' ? keys : []);
-      return search(method === 'GET' ? options : json(bytes, keys));
+      return search(method === 'GET' ? options : json(bytes, keys), ctx.emptySearch);
     }
     if (resource === 'issue' && method === 'POST') {
       authorize('issue');

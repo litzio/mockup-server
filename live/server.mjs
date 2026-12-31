@@ -10,23 +10,35 @@ const errors = {
   401: 'Authentication required', 403: 'Forbidden', 404: 'Not found', 409: 'Conflict',
   412: 'Precondition failed', 429: 'Too many requests', 500: 'Internal server error',
 };
+const scenarios = { Started: 0, forbidden: 403, 'not-found': 404, 'server-error': 500, delay: 0, 'empty-search': 0 };
 
 export async function startLive({ service = 'jira', port = 0, context = '', examples = true,
   now = Date.now, delay = wait } = {}) {
   if (!Object.hasOwn(services, service)) throw new Error('Unknown service: ' + service);
   if (context && !/^\/[a-zA-Z0-9_-]+$/.test(context)) throw new Error('Invalid context');
-  let app, fault, base;
+  let app, fault, base, scenario;
   const requests = [];
 
   function reset() {
     app = services[service].create({ service, base, examples, now });
     requests.length = 0;
     fault = undefined;
+    scenario = 'Started';
   }
 
   function admin({ method, path, bytes, query }) {
     params(query);
     if (path === '/__admin/requests' && method === 'GET') return reply({ requests });
+    if (method === 'GET' && path === '/__admin/scenarios') {
+      return reply({ scenarios: [{ name: 'product-read', state: scenario }] });
+    }
+    if (method === 'PUT' && path === '/__admin/scenarios/product-read/state') {
+      const { state } = json(bytes, ['state']);
+      if (typeof state !== 'string' || !Object.hasOwn(scenarios, state)
+        || (state === 'empty-search' && service !== 'jira')) fail(400, 'Unknown scenario');
+      scenario = state;
+      return reply({ ok: true });
+    }
     if (method !== 'POST') unsupported();
     if (path === '/__admin/fault') {
       const { status, retryAfter, delayMs } = json(bytes, ['status', 'retryAfter', 'delayMs']);
@@ -38,7 +50,7 @@ export async function startLive({ service = 'jira', port = 0, context = '', exam
       if (bytes.length) fail(400, 'Unexpected request body');
       if (path === '/__admin/reset') reset();
       else if (path === '/__admin/expire') app.auth.expire();
-      else if (path === '/__admin/scenarios/reset') fault = undefined;
+      else if (path === '/__admin/scenarios/reset') scenario = 'Started';
       else unsupported();
     }
     return reply({ ok: true });
@@ -66,6 +78,11 @@ export async function startLive({ service = 'jira', port = 0, context = '', exam
           applied = fault;
           fault = undefined;
           if (applied.status) fail(applied.status, errors[applied.status]);
+        } else if (method === 'GET') {
+          const status = scenarios[scenario];
+          if (status) fail(status, errors[status]);
+          if (scenario === 'delay') applied = { delayMs: 1500 };
+          ctx.emptySearch = scenario === 'empty-search';
         }
         return options;
       };
