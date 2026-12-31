@@ -1,5 +1,5 @@
 /** Shared issue fields: web forms, CLI creation and registration checks use this definition. */
-export const areas = ['Jira', 'Confluence', 'Server', 'Docs', 'Product'];
+export const areas = ['Jira', 'Confluence', 'SharePoint', 'Server', 'Docs', 'Product'];
 const field = (id, label, description, required = true) => ({ id, label, description, required });
 const evidence = field('evidence', '근거 / 관련 자료', '사용자 보고와 직접 확인한 결과를 구분하고, 확인한 코드·문서·화면·관련 이슈를 연결합니다.', false);
 export const types = {
@@ -103,7 +103,7 @@ export function validateIssue(issue) {
   const title = typeof issue.title === 'string' ? issue.title : '';
   const titleMatch = /^([A-Za-z]+): ([^\r\n]+)$/.exec(title);
   const titleArea = areas.includes(titleMatch?.[1]) ? titleMatch[1] : undefined;
-  if (!titleArea || !titleMatch[2].trim()) errors.push('제목은 Jira / Confluence / Server / Docs / Product 중 하나로 시작하는 "영역: 구체적인 증상 또는 원하는 결과" 형식이어야 합니다.');
+  if (!titleArea || !titleMatch[2].trim()) errors.push(`제목은 ${areas.join(' / ')} 중 하나로 시작하는 "영역: 구체적인 증상 또는 원하는 결과" 형식이어야 합니다.`);
   const sections = sectionsOf(issue.body);
   const bodyArea = sections.get('영역');
   if (bodyArea && !areas.includes(bodyArea)) errors.push('본문의 영역은 정해진 영역 중 하나여야 합니다.');
