@@ -4,10 +4,13 @@ import { empty, fail, integer, json, params, reply, required, unsupported } from
 export function createAuth({ service, username, base, now }) {
   const pat = 'mock-' + service + '-token';
   const password = 'mock-password';
+  const sharePoint = service === 'sharepoint';
+  const cookie = sharePoint ? 'FedAuth' : 'JSESSIONID';
+  const loginPage = { jira: '/login.jsp', confluence: '/login.action', sharepoint: '/login.aspx' }[service];
   const sessions = new Map();
   const tokens = new Map([['1', { id: '1', name: 'Sample', rawToken: pat, expiringAt: null }]]);
   let next = 2;
-  const sessionId = headers => headers.cookie?.match(/(?:^|;\s*)JSESSIONID=([^;]+)/)?.[1];
+  const sessionId = headers => headers.cookie?.split(/;\s*/).find(part => part.startsWith(cookie + '='))?.slice(cookie.length + 1);
 
   function authenticate({ headers, method }) {
     if (headers.authorization !== undefined) {
@@ -16,9 +19,10 @@ export function createAuth({ service, username, base, now }) {
           && (!token.expiringAt || Date.parse(token.expiringAt) > now())) return 'bearer';
       }
     } else if (sessions.get(sessionId(headers)) > now()) {
+      if (sharePoint) return sessionId(headers);
       if (method !== 'GET' && headers['x-atlassian-token'] !== 'no-check') fail(403, 'XSRF check failed');
       return 'cookie';
-    }
+    } else if (sharePoint && sessionId(headers)) fail(403, 'Session expired');
     fail(401, 'Authentication required');
   }
 
@@ -26,13 +30,13 @@ export function createAuth({ service, username, base, now }) {
     if (credentials.username !== username || credentials.password !== password) fail(401, 'Authentication required');
     const value = randomUUID();
     sessions.set(value, now() + 60 * 60 * 1000);
-    return reply({ session: { name: 'JSESSIONID', value }, loginInfo: { loginCount: 1 } }, 200,
-      { 'Set-Cookie': 'JSESSIONID=' + value + '; Path=/; HttpOnly; SameSite=Lax' });
+    const result = sharePoint ? { username } : { session: { name: cookie, value }, loginInfo: { loginCount: 1 } };
+    return reply(result, 200, { 'Set-Cookie': cookie + '=' + value + '; Path=/; HttpOnly; SameSite=Lax' });
   }
 
   function route(ctx) {
     const { path, method, query, bytes, headers } = ctx;
-    if (path === (service === 'jira' ? '/login.jsp' : '/login.action')) {
+    if (path === loginPage) {
       ctx.route = 'login';
       params(query);
       if (method === 'GET') {
@@ -46,6 +50,7 @@ export function createAuth({ service, username, base, now }) {
       if (method === 'POST') return login(params(new URLSearchParams(bytes.toString()), ['username', 'password']));
       unsupported();
     }
+    if (sharePoint) return;
     if (path === '/rest/auth/1/session') {
       ctx.route = 'session';
       params(query);
@@ -83,5 +88,9 @@ export function createAuth({ service, username, base, now }) {
     return reply(token, 201);
   }
 
-  return { username, password, pat, authenticate, route, expire: () => sessions.clear() };
+  function expire() {
+    sessions.clear();
+    if (sharePoint) tokens.clear();
+  }
+  return { username, password, pat, authenticate, route, expire };
 }
