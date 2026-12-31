@@ -14,10 +14,11 @@ body:
       options:
         - Jira
         - Confluence
+        - SharePoint
         - Server
         - Docs
         - Product
-      default: 4
+      default: 5
     validations:
       required: true
   - type: textarea

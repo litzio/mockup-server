@@ -4,8 +4,12 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { HttpError, fail, integer, json, params, readBody, reply, send, unsupported } from './http.mjs';
 import { createJira } from './jira/index.mjs';
+import { createSharePoint } from './sharepoint/index.mjs';
 
-const services = { jira: { port: 9081, create: createJira } };
+const services = {
+  jira: { port: 9081, create: createJira },
+  sharepoint: { port: 9083, create: createSharePoint },
+};
 const errors = {
   401: 'Authentication required', 403: 'Forbidden', 404: 'Not found', 409: 'Conflict',
   412: 'Precondition failed', 429: 'Too many requests', 500: 'Internal server error',
@@ -64,7 +68,7 @@ export async function startLive({ service = 'jira', port = 0, context = '', exam
     try {
       if (!req.url.startsWith('/') || req.url.startsWith('//')) unsupported();
       const url = new URL(req.url, base);
-      ctx.path = url.pathname;
+      ctx.path = ctx.pathname = url.pathname;
       ctx.query = url.searchParams;
       ctx.bytes = await readBody(req);
       managed = ctx.path.startsWith('/__admin/');

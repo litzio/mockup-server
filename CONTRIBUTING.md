@@ -75,7 +75,7 @@ litzio/litzio의 이슈 정책·CLI·자동 안내·테스트·AI 출처 검사�
 
 | 공통 규칙 | 적용 및 차이 |
 | --- | --- |
-| 이슈 폼·CLI·등록 후 안내 | 같은 필드/분류 계약과 검사. 영역은 Jira/Confluence/Server/Docs/Product, 대상 URL과 기본 브랜치는 이 저장소로 치환한다. |
+| 이슈 폼·CLI·등록 후 안내 | 같은 필드/분류 계약과 검사. 영역은 Jira/Confluence/SharePoint/Server/Docs/Product, 대상 URL과 기본 브랜치는 이 저장소로 치환한다. |
 | AI 출처 | 검사기·회귀 테스트·hook은 동일하다. 최종 연속 trailer, PR 범위와 authored merge 검사, queue merge 예외를 유지한다. |
 | 검토·queue·브랜치 보호 | Litzio의 독립 검토/통합 확인, exact-head 승인과 queue 운영을 적용한다. ruleset 구조는 동일하며 기본 브랜치는 main, 필수 검사는 Repository policy다. |
 | CI·도구 | npm과 Node.js 24, 정책 검사 및 WireMock 모의 HTTP 검증을 유지한다. Litzio의 pnpm·Editor·Desktop·Core·릴리스 CI와 제품별 라벨은 가져오지 않는다. |

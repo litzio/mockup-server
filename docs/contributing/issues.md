@@ -7,7 +7,7 @@
 ## 제목과 분류
 
 제목은 `영역: 구체적인 증상 또는 원하는 결과` 형식으로 쓴다. 영역은
-`Jira`, `Confluence`, `Server`, `Docs`, `Product` 중 하나다.
+`Jira`, `Confluence`, `SharePoint`, `Server`, `Docs`, `Product` 중 하나다.
 담당 영역을 모르는 제보나 아직 영역을 정하지 않은 제품 검토는 `Product`를 쓴다.
 한국어를 기본으로 하며 고유명사·오류 원문은 보존한다.
 
@@ -23,7 +23,7 @@ Product: 추가 제품 API 지원 범위 검토
 | 분류 | 값 | 규칙 |
 | --- | --- | --- |
 | 유형 | `type:bug`, `type:enhancement`, `type:task`, `type:decision` | 정확히 하나. 사용자 불편 개선은 enhancement이며 계약을 위반한 오류만 bug로 분류한다. |
-| 영역 | `area:jira`, `area:confluence`, `area:server`, `area:docs`, `area:product` | 제목·본문 선택과 같은 영역 하나. 등록 후 검사도 이를 맞춘다. |
+| 영역 | `area:jira`, `area:confluence`, `area:sharepoint`, `area:server`, `area:docs`, `area:product` | 제목·본문 선택과 같은 영역 하나. 등록 후 검사도 이를 맞춘다. |
 | 검토 상태 | `status:needs-decision`, `status:deferred` | decision의 상태가 각각 `결정 필요`, `향후 검토`일 때 적용한다. 등록이나 검사 통과는 구현 착수 승인이 아니다. |
 | 보완 상태 | `status:needs-info` | 제목·유형·필수 정보 보완이 필요할 때 검사에서 적용하고 보완 후 제거한다. |
 
