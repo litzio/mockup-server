@@ -14,6 +14,7 @@ function schema(list) {
     .map(f => [f.EntityPropertyName, Object.keys(people[0])]));
   return {
     type: 'SP.Data.' + list.meta.Title + 'ListItem',
+    dates: visible.filter(f => f.TypeAsString === 'DateTime').map(key),
     fields: ['Id', 'OData__CommentCount', 'Attachments', ...visible.map(key)], expand,
   };
 }

@@ -49,6 +49,7 @@ try {
 
 - 목록과 항목 컬렉션은 `$select`, `$expand`, `$filter`, `$orderby`, `$top`, `$skiptoken`을 지원한다. 사람의 Title, Name, EMail, Department 등은 `$expand=AssignedTo`와 `$select=AssignedTo/Title`처럼 지정한다.
 - 필터는 eq, ne, lt, le, gt, ge, and, or, 괄호, startswith, substringof를 지원한다. 여러 열을 asc/desc로 정렬할 수 있다. 최대 500건이며 다음 쪽은 `odata.nextLink`를 따른다.
+- DateTime 열에는 `$filter=Modified ge datetime'2026-01-01T00:00:00Z'`처럼 [Microsoft의 Edm.DateTime URI 표기](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-odata/61934eae-311a-4af4-b8f8-82c112248651)를 쓴다. Z와 시차를 반영해 시각을 비교한다. 시간대가 없으면 UTC로 정했다. 잘못된 날짜와 다른 형식의 열에 쓴 datetime은 400이다.
 - Accept의 `application/json;odata=nometadata`는 데이터만, `odata=minimalmetadata`는 목록·항목의 odata.metadata와 항목의 odata.etag도 제공한다. 상세 ETag 헤더는 두 경우 모두 제공한다. 이 표현 범위는 모의 선택이다. verbose는 406이다.
 
 실제 조직 로그인, OAuth 발급과 사이트 권한, 검색 색인 및 실제 SharePoint Online의 응답은 검증하지 않았다. 모의 테스트 통과는 실제 서버 호환성을 보증하지 않는다.

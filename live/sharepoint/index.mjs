@@ -8,7 +8,7 @@ import { batch } from './batch.mjs';
 import { odata, queryKeys, selectKeys } from './odata.mjs';
 
 const listSchema = { type: 'SP.List', fields: ['Id', 'Title', 'ItemCount', 'LastItemModifiedDate', 'BaseType', 'Hidden'],
-  expand: { RootFolder: ['ServerRelativeUrl'] } };
+  expand: { RootFolder: ['ServerRelativeUrl'] }, dates: ['LastItemModifiedDate'] };
 const userSchema = { type: 'SP.User', fields: Object.keys(people[0]) };
 const listMeta = list => ({ ...list.meta, ItemCount: list.rows.length });
 const unquote = value => value.replaceAll("''", "'");

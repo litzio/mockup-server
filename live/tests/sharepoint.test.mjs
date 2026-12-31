@@ -9,6 +9,23 @@ const items = list + '/items';
 const minimal = { Accept: 'application/json;odata=minimalmetadata' };
 const post = (headers, body, status = 200) => ({ headers, method: 'POST', body, status });
 const open = (t, options) => setup(t, { service: 'sharepoint', ...options });
+
+test('datetime literals compare instants on DateTime columns and reject malformed dates', async t => {
+  const { call } = await open(t, { now: () => Date.UTC(2026, 0, 1) });
+  const where = filter => items + '?$select=Id&$filter=' + encodeURIComponent(filter);
+  const recent = await call(where("Modified ge datetime'2026-01-01T00:00:00Z'"));
+  assert.equal(recent.value.length, 9);
+  for (const value of ['2026-01-01T00:00:00', '2026-01-01T00:00', '2025-12-31T19:00:00-05:00', '2026-01-01T09:00:00.000+09:00']) {
+    assert.deepEqual(await call(where("Modified eq datetime'" + value + "'")), recent);
+  }
+  assert.deepEqual((await call(where("Modified ge datetime'2026-01-01T00:00:00.0000001Z'"))).value, []);
+  assert.equal((await call(where("DueDate lt datetime'2026-01-01T00:00:00' and Id eq 1"))).value[0].Id, 1);
+  for (const value of ['2026-02-29T12:00:00Z', '2026-01-01', '2026-01-01T29:00', '2026-01-01T00:00:00+09:99', 'bad']) {
+    await call(where("Modified ge datetime'" + value + "'"), { status: 400 });
+  }
+  await call(where("Title ge datetime'2026-01-01T00:00:00Z'"), { status: 400 });
+});
+
 const writer = async (call, auth) => {
   const info = await call(api + 'contextinfo', post(auth));
   assert.equal(info.FormDigestTimeoutSeconds, 1800);

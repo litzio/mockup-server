@@ -19,11 +19,21 @@ function literal(text) {
   invalid('expected a literal');
 }
 
-function filterOf(columns, source) {
+function dateTicks(value) {
+  const match = /^(\d{4}-\d\d-\d\d)T([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.(\d{1,7}))?)?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?$/.exec(value);
+  if (!match) invalid('invalid datetime');
+  const [, date, hour, minute, second = '00', fraction = '', zone = 'Z'] = match;
+  const stamp = Date.parse(date + 'T' + hour + ':' + minute + ':' + second + zone);
+  if (!Number.isFinite(stamp) || new Date(date).toISOString().slice(0, 10) !== date) invalid('invalid datetime');
+  // Edm.DateTime can carry seven fractional digits. Keep the sub-millisecond part for comparisons.
+  return BigInt(stamp) * 10000n + BigInt(fraction.padEnd(7, '0'));
+}
+
+function filterOf(columns, source, dates = []) {
   if (source === undefined) return () => true;
   if (!source || source.length > 8192) invalid('empty or too long filter');
   const tokens = [];
-  const pattern = /\s+|'(?:[^']|'')*'|[A-Za-z_]\w*|-?\d+(?:\.\d+)?|[(),]/y;
+  const pattern = /\s+|datetime'[^']*'|'(?:[^']|'')*'|[A-Za-z_]\w*|-?\d+(?:\.\d+)?|[(),]/y;
   while (pattern.lastIndex < source.length) {
     const token = pattern.exec(source)?.[0];
     if (!token) invalid('unexpected filter token');
@@ -61,9 +71,12 @@ function filterOf(columns, source) {
     const key = nameOf(columns, tokens[at++]);
     const op = tokens[at++]?.toLowerCase();
     if (!['eq', 'ne', 'gt', 'ge', 'lt', 'le'].includes(op)) invalid('unsupported comparison');
-    const value = literal(tokens[at++]);
+    const term = tokens[at++];
+    const date = term?.startsWith("datetime'");
+    if (date && !dates.includes(key)) invalid('datetime requires a DateTime column');
+    const value = date ? dateTicks(term.slice(9, -1)) : literal(term);
     return row => {
-      const item = row[key] ?? null;
+      const item = date && row[key] != null ? dateTicks(row[key]) : row[key] ?? null;
       if (op === 'eq') return item === value;
       if (op === 'ne') return item !== value;
       if (item == null || value == null) return false;
@@ -143,7 +156,7 @@ export function odata(ctx, site) {
   }
   function collection(rows, schema, options, cap = 500) {
     const project = projector(schema, options);
-    const result = rows.filter(filterOf(schema.fields, options.$filter));
+    const result = rows.filter(filterOf(schema.fields, options.$filter, schema.dates));
     const order = orderOf(schema.fields, options.$orderby);
     if (order) result.sort(order);
     const take = Math.min(integer(options.$top ?? cap, 1), cap);
