@@ -9,10 +9,11 @@ function characters(text) {
   return text;
 }
 
-function decode(value) {
+function decode(value, extraEntities) {
   const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-  return value.replace(/&(?:#(x[0-9a-fA-F]+|\d+);|([a-z]+);)?/g, (_, code, name) => {
+  return value.replace(/&(?:#(x[0-9a-fA-F]+|\d+);|([a-zA-Z][a-zA-Z0-9]*);)?/g, (_, code, name) => {
     if (name && Object.hasOwn(named, name)) return named[name];
+    if (name && extraEntities && Object.hasOwn(extraEntities, name)) return String.fromCodePoint(extraEntities[name]);
     if (!code) invalid();
     const n = code.startsWith('x') ? parseInt(code.slice(1), 16) : Number(code);
     if (n > 0x10FFFF) invalid();
@@ -21,7 +22,7 @@ function decode(value) {
 }
 
 // Read XML fragments without external entities, DTDs or processing instructions.
-export function fragment(source) {
+export function fragment(source, extraEntities) {
   if (typeof source !== 'string' || source.length > 1000000) invalid();
   characters(source);
   const root = { children: [] }, stack = [root];
@@ -57,7 +58,7 @@ export function fragment(source) {
         const key = consume(/([a-zA-Z_][\w.:-]*)\s*=\s*/y);
         if (Object.hasOwn(attrs, key)) invalid();
         const value = consume(/("[^"<]*"|'[^'<]*')/y);
-        attrs[key] = decode(value.slice(1, -1));
+        attrs[key] = decode(value.slice(1, -1), extraEntities);
       }
       const child = { name, attrs, children: [] };
       node.children.push(child);
@@ -69,7 +70,7 @@ export function fragment(source) {
     } else {
       const text = consume(/([^<]+)/y);
       if (text.includes(']]>')) invalid();
-      node.children.push(decode(text));
+      node.children.push(decode(text, extraEntities));
     }
   }
   if (stack.length !== 1) invalid();
