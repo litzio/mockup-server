@@ -26,6 +26,13 @@ export async function startLive({ service = 'jira', port = 0, context = '', exam
   const started = now();
   const requests = [];
 
+  // Preserve only the known loopback alias on generated links. Never reflect arbitrary Host values.
+  function localLinks(key, value) {
+    if (typeof value !== 'string' || !['base', 'self', 'content'].includes(key)) return value;
+    if (value !== origin && !value.startsWith(origin + '/')) return value;
+    return value.replace('127.0.0.1', 'localhost');
+  }
+
   function reset() {
     app = services[service].create({ service, base, examples, now, started });
     requests.length = 0;
@@ -110,7 +117,8 @@ export async function startLive({ service = 'jira', port = 0, context = '', exam
       if (requests.length > 100) requests.shift();
     }
     if (applied?.delayMs) await delay(applied.delayMs);
-    send(res, result);
+    const local = service !== 'sharepoint' && headers.host === 'localhost:' + boundPort;
+    send(res, result, local ? localLinks : undefined);
   }
 
   const server = createServer((req, res) => {
@@ -119,7 +127,9 @@ export async function startLive({ service = 'jira', port = 0, context = '', exam
   });
   server.listen(integer(port, 0, 65535), '127.0.0.1');
   await once(server, 'listening');
-  base = 'http://127.0.0.1:' + server.address().port + context;
+  const boundPort = server.address().port;
+  const origin = 'http://127.0.0.1:' + boundPort;
+  base = origin + context;
   try {
     reset();
   } catch (error) {

@@ -6,6 +6,25 @@ const api = '/rest/api/';
 const content = api + 'content';
 const search = (cql, options) => content + '/search?' + new URLSearchParams({ cql, ...options });
 const open = (t, options) => setup(t, { service: 'confluence', ...options });
+
+test('both loopback names preserve generated product links without changing stored text', async t => {
+  for (const service of ['jira', 'confluence']) {
+    const { call, base } = await setup(t, { service, context: '/team' });
+    const local = base.replace('127.0.0.1', 'localhost');
+    const path = service === 'jira' ? '/rest/api/2/issue/MOCK-1' : content + '/30001';
+    const value = await call(local + path);
+    const self = value.self ?? value._links.self;
+    assert.ok(self.startsWith(local + '/rest/'));
+    if (value._links) assert.equal(value._links.base, new URL(local).origin);
+    assert.deepEqual(await call(self), value);
+    const original = await call(path);
+    assert.ok((original.self ?? original._links.self).startsWith(base + '/rest/'));
+    if (service === 'jira') {
+      await call(path, update({ fields: { description: base } }, 204));
+      assert.equal((await call(local + path)).fields.description, base);
+    }
+  }
+});
 const storage = value => ({ storage: { representation: 'storage', value } });
 const post = (body, status = 200, headers) => ({ method: 'POST', body, status, headers });
 const update = (body, status = 200) => ({ method: 'PUT', body, status });

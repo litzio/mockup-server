@@ -94,11 +94,11 @@ export async function uploads({ headers, bytes }) {
   return files;
 }
 
-export function send(res, { status, body, headers }) {
+export function send(res, { status, body, headers }, replacer) {
   const binary = Buffer.isBuffer(body);
   res.writeHead(status, {
     ...body !== undefined && { 'Content-Type': binary ? 'application/octet-stream' : 'application/json; charset=utf-8' },
     'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers,
   });
-  res.end(binary || typeof body === 'string' ? body : JSON.stringify(body));
+  res.end(binary || typeof body === 'string' ? body : JSON.stringify(body, replacer));
 }
