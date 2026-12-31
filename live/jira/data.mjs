@@ -18,7 +18,7 @@ export function related(issue) {
   return { ...bare(issue), fields: { summary, status, issuetype } };
 }
 
-export function seedJira(base, examples) {
+export function seedJira(base, examples, started) {
   const api = base + '/rest/api/2';
   function fixture(file) {
     const url = new URL('../../services/jira/__files/' + file + '.json', import.meta.url);
@@ -39,22 +39,22 @@ export function seedJira(base, examples) {
     const project = { id: '12000', key: 'DEMO', name: '별빛 지도 Star Atlas',
       self: api + '/project/12000', projectTypeKey: 'software', archived: false };
     projects.push(project);
-    const at = days => new Date(Date.UTC(2026, 8, 1 + days, 9)).toISOString();
+    const at = days => new Date(started + days * 86400000).toISOString();
     const titles = ['별자리 검색', 'Map preview', '지도 색상 조정', 'Export catalog', '관측 목록 정리'];
     const sample = [];
     for (let n = 1; n <= 320; n++) {
       const id = String(12000 + n), key = 'DEMO-' + n;
       const status = statuses[n % statuses.length];
       const done = status.statusCategory.key === 'done';
-      const created = at(n % 80), updated = at(n % 80 + 10);
-      const reporter = users[1 + n % 2];
+      const created = at(-10 - n % 80), updated = at(-n % 80);
+      const reporter = n % 5 === 1 || (n % 3 === 0 && n % 5 !== 0) ? me : users[1 + n % 2];
       const fields = {
         project, summary: titles[n % titles.length] + ' ' + n,
         description: 'Synthetic sky map. 가상의 관측 기록입니다.\n'.repeat(n % 21 === 1 ? 200 : 1),
         status, priority: priorities[n % priorities.length], issuetype: types[n % 10 === 0 ? 2 : n % 2],
-        assignee: n % 7 ? users[1 + (n + 1) % 2] : null, reporter, created, updated,
+        assignee: n % 7 === 0 ? null : n % 3 === 0 ? me : users[1 + (n + 1) % 2], reporter, created, updated,
         resolution: done ? { name: 'Fixed' } : null, resolutiondate: done ? updated : null,
-        duedate: n % 11 ? at(100 + n % 42).slice(0, 10) : null,
+        duedate: n % 11 ? at(n % 29 - 12).slice(0, 10) : null,
         labels: [n % 2 ? 'sky' : 'map', n % 3 ? 'review' : '관측'],
         subtasks: [], issuelinks: [], attachment: [],
       };

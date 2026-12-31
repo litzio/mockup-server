@@ -17,10 +17,11 @@ export async function startLive({ service = 'jira', port = 0, context = '', exam
   if (!Object.hasOwn(services, service)) throw new Error('Unknown service: ' + service);
   if (context && !/^\/[a-zA-Z0-9_-]+$/.test(context)) throw new Error('Invalid context');
   let app, fault, base, scenario;
+  const started = now();
   const requests = [];
 
   function reset() {
-    app = services[service].create({ service, base, examples, now });
+    app = services[service].create({ service, base, examples, now, started });
     requests.length = 0;
     fault = undefined;
     scenario = 'Started';

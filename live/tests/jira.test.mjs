@@ -18,8 +18,8 @@ test('original issues and catalogue data survive extended seed, edits reset exac
   }
   assert.deepEqual((await call(root + 'project')).map(p => p.key), ['MOCK', 'EMPTY', 'DEMO']);
   assert.equal((await call(query('project=EMPTY'))).total, 0);
-  assert.equal((await call(query('assignee=currentUser()'))).total, 4);
-  assert.equal((await call(query('reporter=currentUser()'))).total, 4);
+  assert.equal((await call(query('project=MOCK AND assignee=currentUser()'))).total, 4);
+  assert.equal((await call(query('project=MOCK AND reporter=currentUser()'))).total, 4);
   assert.equal((await call(query('project=DEMO'))).total, 320);
   const demo = await call(issue + '/DEMO-1?expand=changelog');
   assert.ok(demo.fields.description.length > 1000);
@@ -34,6 +34,54 @@ test('original issues and catalogue data survive extended seed, edits reset exac
   assert.equal((await call(root + 'user/picker?query=mock&maxResults=2&showAvatar=false')).users.length, 2);
   assert.equal((await call(root + 'projects/picker?query=별빛&maxResults=15')).projects[0].key, 'DEMO');
   assert.equal((await call(root + 'jql/autocompletedata/suggestions?fieldName=labels&fieldValue=sk')).results[0].value, 'sky');
+});
+
+test('only the v2 seed caps personal and projected empty searches at two', async t => {
+  for (const examples of [true, false]) {
+    const { call } = await setup(t, { examples });
+    const personal = await call(query('assignee = currentUser()'));
+    assert.equal(personal.maxResults, examples ? 50 : 2);
+    assert.equal(personal.issues.length, personal.maxResults);
+    for (const jql of ['reporter = currentUser()', 'project = "EMPTY"']) {
+      const page = await call(query(jql, { fields: 'summary', maxResults: 100 }));
+      assert.equal(page.maxResults, examples ? 100 : 2);
+    }
+  }
+});
+
+test('current user has active, resolved, overdue and upcoming issues at different launch dates', async t => {
+  for (const start of [Date.UTC(2026, 11, 31, 22), Date.UTC(2032, 1, 29, 8)]) {
+    let clock = start;
+    const { call, admin } = await setup(t, { now: () => clock });
+    for (const role of ['assignee', 'reporter']) {
+      const scope = 'project = DEMO AND ' + role + ' = currentUser()';
+      assert.ok((await call(query(scope))).total >= 60);
+      for (const where of ['statusCategory = "In Progress"', 'resolution IS NOT EMPTY',
+        'resolution IS EMPTY AND duedate < startOfDay()',
+        'resolution IS EMPTY AND duedate >= startOfDay() AND duedate <= endOfDay("+7d")']) {
+        assert.ok((await call(query(scope + ' AND ' + where))).total >= 5, role + ' ' + where);
+      }
+    }
+    const before = await call(issue + '/DEMO-1');
+    assert.equal(Date.parse(before.fields.updated), start - 86400000);
+    clock += 10 * 86400000;
+    await admin('reset');
+    assert.deepEqual(await call(issue + '/DEMO-1'), before);
+  }
+});
+
+test('unquoted EMPTY and NULL test missing values while quoted words are literal', async t => {
+  const { call } = await setup(t);
+  await call(issue + '/MOCK-1', put({ fields: { labels: ['EMPTY', 'NULL'] } }));
+  for (const word of ['EMPTY', 'NULL']) {
+    for (const op of ['=', '!=', 'IS', 'IS NOT']) {
+      const result = await call(query('project = MOCK AND assignee ' + op + ' ' + word));
+      const positive = ['=', 'IS'].includes(op);
+      assert.deepEqual(result.issues.map(i => i.key), positive ? ['MOCK-7'] :
+        ['MOCK-1', 'MOCK-2', 'MOCK-3', 'MOCK-4', 'MOCK-5', 'MOCK-6', 'MOCK-8']);
+    }
+    assert.deepEqual((await call(query('labels = "' + word + '"'))).issues.map(i => i.key), ['MOCK-1']);
+  }
 });
 
 test('JQL predicates, projections, grouping, sorting and date functions over HTTP', async t => {

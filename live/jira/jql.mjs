@@ -140,7 +140,7 @@ export function compileJql(source, user, now) {
     if (field === 'project') scoped = true;
     if (eat('is')) {
       const op = eat('not') ? 'is not' : 'is';
-      expect('empty');
+      if (!eat('null')) expect('empty');
       return predicate(field, op, []);
     }
     const negate = eat('not');
@@ -154,6 +154,9 @@ export function compileJql(source, user, now) {
     }
     const op = tokens[i++];
     if (!['=', '!=', '<', '<=', '>', '>=', '~'].includes(op)) bad('Expected operator for ' + field);
+    if ((op === '=' || op === '!=') && (eat('empty') || eat('null'))) {
+      return predicate(field, op === '=' ? 'is' : 'is not', []);
+    }
     return predicate(field, op, [readTerm(field)]);
   }
   function conjunction(depth) {

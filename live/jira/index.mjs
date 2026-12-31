@@ -68,8 +68,8 @@ function asText(value) {
   return value == null ? null : String(value.name ?? value);
 }
 
-export function createJira({ service, base, examples, now }) {
-  const { projects, issues, users, me, files } = seedJira(base, examples);
+export function createJira({ service, base, examples, now, started }) {
+  const { projects, issues, users, me, files } = seedJira(base, examples, started);
   const auth = createAuth({ service, base, username: me.name, now });
   const api = base + '/rest/api/2';
   let nextId = 20000, nextComment = 1000, nextFile = 30000, nextWork = 1;
@@ -82,7 +82,7 @@ export function createJira({ service, base, examples, now }) {
     const project = projection(fields, expand);
     const found = emptySearch && personal ? [] : issues.filter(matches).sort(order);
     // Preserve the original two-row cap for personal searches and the projected empty page.
-    const limit = personal || (!found.length && fields && Number(options.maxResults) === 100) ? 2 : 100;
+    const limit = !examples && (personal || (!found.length && fields && Number(options.maxResults) === 100)) ? 2 : 100;
     const result = page(found, options, 'issues', limit);
     result.issues = result.issues.map(project);
     return reply(result);
