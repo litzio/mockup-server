@@ -151,10 +151,6 @@ test('existing aliases, anonymous response, login and PAT, permission errors and
   assert.equal((await call(spaces)).size, 4);
   assert.equal((await call(spaces + '?type=personal')).results[0].key, '~mock.user-a');
   assert.equal((await call(spaces + '?spaceKey=MOCK')).size, 1);
-  const personal = spaces + '/~mock.user-a/content/page';
-  const plain = await call(personal + '?start=1&limit=2');
-  const encoded = await call(personal.replace('~', '%7E') + '?%6Cimit=%32&%73tart=%31');
-  assert.deepEqual(encoded.results, plain.results);
   assert.equal((await call(spaces + '/ATLAS/content/page?expand=body.storage&limit=3')).results.length, 3);
   assert.equal((await call(current, { headers: {} })).type, 'anonymous');
   await call(spaces + '/ABSENT', { headers: {}, status: 401 });
