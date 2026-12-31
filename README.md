@@ -4,8 +4,8 @@
 
 ## 실행 방식 선택
 
-- 이슈를 고친 뒤 다시 검색하거나 세션 만료를 확인하려면 Node.js 24에서 `npm run live -- jira`를 실행합니다. 기본 주소는 `http://127.0.0.1:9081`이고 종료하면 초기화됩니다. Docker와 별도 패키지 설치가 필요 없습니다.
-- 기존 조회 결과를 비교하려면 `--v2-data`를 추가합니다. 기존 가짜 PAT를 그대로 씁니다. [실행과 관리](live/README.md), [Jira 지원표](live/jira/api-support.md)를 참고하세요.
+- 이슈를 고친 뒤 다시 검색하거나 세션 만료를 확인하려면 Node.js 24에서 `npm run live -- jira`(9081) 또는 [`npm run live -- sharepoint`](live/sharepoint/api-support.md)(9083)를 실행합니다. 127.0.0.1에서만 열리고 종료하면 초기화됩니다. Docker와 별도 패키지 설치가 필요 없습니다.
+- 기존 Jira 조회 결과를 비교하려면 `--v2-data`를 추가합니다. 기존 가짜 PAT를 그대로 씁니다. [실행과 관리](live/README.md), [Jira 지원표](live/jira/api-support.md)를 참고하세요.
 - 고정 응답, 인수 명세와 반입 절차를 재현하려면 아래의 기존 WireMock v2를 사용합니다.
 
 ## WireMock v2

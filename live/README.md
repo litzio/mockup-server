@@ -5,8 +5,9 @@ Node.js 24 표준 모듈만 사용한다. 명령마다 서버 한 개가 `127.0.
 | 제품 | 명령 | 기본 포트 | 초기 데이터와 API |
 | --- | --- | --- | --- |
 | Jira | `npm run live -- jira` | 9081 | [Jira 지원표](jira/api-support.md) |
+| SharePoint Online | `npm run live -- sharepoint` | 9083 | [지원표와 HTTPS 클라이언트 시험](sharepoint/api-support.md) |
 
-`--port=9100`으로 포트를 바꾸고 `--context=/jira`로 경로를 붙일 수 있다. `--v2-data`는 기존 합성 데이터만 불러온다. 같은 API와 쓰기 기능을 사용한다. 기본 실행은 여기에 예시 프로젝트를 더한다.
+`--port=9100`으로 포트를 바꾸고 `--context=/jira`로 경로를 붙일 수 있다. Jira의 `--v2-data`는 기존 합성 데이터만 불러온다. 같은 API와 쓰기 기능을 사용한다. 기본 실행은 여기에 예시 프로젝트를 더한다.
 
 ```js
 import { startLive } from './live/server.mjs';
@@ -31,7 +32,7 @@ try {
 | 메서드와 경로 | 입력과 결과 |
 | --- | --- |
 | POST `/__admin/reset` | 데이터, 인증, 오류, 기록을 초기화한다. |
-| POST `/__admin/expire` | 로그인 세션을 만료시킨다. PAT는 유지한다. |
+| POST `/__admin/expire` | 로그인 세션을 만료시킨다. Atlassian PAT는 유지하고 SharePoint의 예시 Bearer는 만료시킨다. |
 | POST `/__admin/fault` | 다음 인증된 제품 요청 한 번에 JSON `{"status":429,"retryAfter":3}` 또는 `{"delayMs":1500}`을 적용한다. 401·403·404·409·412·429·500 중 하나와 지연(0~60000ms)을 조합할 수 있다. 429의 Retry-After는 기본 1초다. 잘못된 설정은 400이다. |
 | GET `/__admin/requests` | 최근 100건의 메서드, 정해진 경로 이름, 상태 코드만 제공한다. 요청 본문, URL, 인증 헤더, 쿠키를 기록하지 않는다. |
 | GET `/__admin/scenarios`, PUT `/__admin/scenarios/product-read/state`, POST `/__admin/scenarios/reset` | 기존 조회 시험용이다. `{"state":"forbidden"}`처럼 지정한다. forbidden, not-found, server-error, delay(1500ms), Jira 개인 검색의 empty-search를 지원한다. reset은 조회 상태만 Started로 바꾼다. |
