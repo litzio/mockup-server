@@ -271,6 +271,43 @@ test('existing aliases, anonymous response, login and PAT, permission errors and
   await call(spaces + '?limit=0', { status: 400 });
 });
 
+test('creator and created use original authorship, including after another user edits the page', async t => {
+  let now = Date.UTC(2027, 0, 8, 9);
+  const { call, username } = await open(t, { now: () => now });
+  const pages = async cql => (await call(search('space=ATLAS AND ' + cql,
+    { limit: 50, expand: 'history,version' }))).results;
+  const mine = await pages('creator = currentUser()');
+  const others = await pages('creator != currentUser()');
+  assert.equal(mine.length, 24);
+  assert.equal(others.length, 12);
+  assert.ok(mine.every(row => row.history.createdBy.username === username));
+  assert.deepEqual(await pages('creator = "' + username + '"'), mine);
+  assert.deepEqual(await pages('creator NOT IN (currentUser())'), others);
+  assert.equal((await pages('creator IN (currentUser(), "mock.user-b")')).length, 36);
+  assert.equal((await pages('creator = "currentUser()"')).length, 0);
+  assert.deepEqual((await pages('created >= 2027/01/06 ORDER BY created ASC')).map(p => p.id),
+    ['50003', '50002', '50001']);
+  assert.equal((await pages('creator = currentUser() AND created >= now("-2d")')).length, 2);
+  const [other] = await pages('creator = mock.user-b AND created = "2027/01/06 09:00"');
+  assert.equal(other.id, '50003');
+  now += 86400000;
+  const edit = await call(other._links.self, update({ title: 'Edited later', version: { number: 2 } }));
+  assert.equal(edit.version.by.username, username);
+  assert.deepEqual(edit.history, other.history);
+  const revised = await pages('creator != currentUser() AND created < startOfDay() AND lastmodified >= startOfDay()');
+  assert.deepEqual(revised.map(p => p.id), [other.id]);
+  const created = await call(content, post(create('Today')));
+  assert.deepEqual((await pages('creator = currentUser() AND created >= startOfDay()')).map(p => p.id), [created.id]);
+  for (const invalid of ['creator = currentUser(foo)', 'creator = otherUser()', 'creator ~ "mock"',
+    'created > "2027-02-29"', 'created = currentUser()', 'created IN ("2027-01-08")']) {
+    await call(search(invalid), { status: 400 });
+  }
+  const v2 = await open(t, { examples: false });
+  const legacy = await v2.call(search('creator = currentUser()', { expand: 'history' }));
+  assert.deepEqual(legacy.results.map(row => row.id), ['30001', '30002', '30003', '40001']);
+  assert.ok(legacy.results.every(row => row.history.createdBy.username === username));
+});
+
 test('CQL across spaces, text, dates, labels and page tree with continuation links', async t => {
   const { call } = await open(t, { now: () => Date.UTC(2027, 0, 8, 9) });
   const cql = 'type=page and space=ATLAS and label=sky and text ~ "하늘 지도" and lastmodified >= "2027-01-06" order by lastmodified desc';

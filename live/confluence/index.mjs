@@ -70,7 +70,7 @@ export function createConfluence(options) {
     }
     if (method === 'GET' && (path === 'content/search' || path === 'search')) {
       const { cql, expand } = authorize('search', [...listOptions, 'cql']);
-      const items = cqlSearch(current, cql, db.parents, now());
+      const items = cqlSearch(current, cql, db, now());
       if (path === 'content/search') return collection(items.map(db.render(expand)));
       const fields = expand?.split(',').map(name => {
         if (!name.startsWith('content.')) fail(400, 'Expected content expansion');

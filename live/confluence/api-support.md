@@ -2,7 +2,7 @@
 
 `npm run live -- confluence`로 실행한다. 기본 주소는 `http://127.0.0.1:9082`다. 가짜 계정은 `mock.user-a`, 비밀번호는 `mock-password`, PAT는 `mock-confluence-token`이다. [로그인·세션·PAT와 관리 요청](../README.md)은 Jira와 구현을 공유한다. 두 서버의 로그인과 저장 데이터는 독립적이다.
 
-기존 개인 공간 `~mock.user-a`와 MOCK, EMPTY, 페이지 30001~30003과 40001은 기존 응답 파일에서 읽는다. `~mock-user-a`, 20001~20003과 22001~22003도 기존 별칭으로 조회할 수 있다. 기본 실행은 여기에 ATLAS 공간과 예시 페이지 36건을 더한다. 계층과 라벨이 있고 수정일은 시작 시각부터 하루씩 거슬러 올라간다. `--v2-data`를 붙이면 기존 데이터만 남는다.
+기존 개인 공간 `~mock.user-a`와 MOCK, EMPTY, 페이지 30001~30003과 40001은 기존 응답 파일에서 읽는다. `~mock-user-a`, 20001~20003과 22001~22003도 기존 별칭으로 조회할 수 있다. 기본 실행은 여기에 ATLAS 공간과 예시 페이지 36건을 더한다. 이 중 현재 사용자가 24건, 가상의 `mock.user-b`가 12건을 작성했다. 계층과 라벨이 있고 작성일과 수정일은 시작 시각부터 하루씩 거슬러 올라간다. `--v2-data`를 붙이면 기존 데이터만 남는다.
 
 ## 요청과 응답
 
@@ -32,6 +32,8 @@
 - [저장 형식](https://confluence.atlassian.com/conf92/confluence-storage-format-1477576006.html)을 따라 `body.storage`에 `{"representation":"storage","value":"<p>안내</p>"}`를 쓴다. XHTML 조각의 태그 짝, 속성, 문자 참조, 목록·표·문단 구조를 검사한다. `ac:`와 `ri:` 요소, CDATA를 허용한다. DTD와 외부 엔터티는 거절한다. 전체 XHTML 규격 검증과 매크로 실행은 범위 밖이다.
 - [XHTML 1.0 문자 참조](https://www.w3.org/TR/xhtml1/dtds.html#h-A2)에서 정의한 `&nbsp;`, `&mdash;`, `&ndash;` 등의 이름을 대소문자까지 구분한다. 저장한 본문은 그대로 반환하고 text 검색은 풀어 쓴 글자로 비교한다. 모르는 이름은 400이다. SharePoint 열 XML은 기존의 다섯 가지 기본 이름만 허용한다.
 - [CQL 검색](https://developer.atlassian.com/server/confluence/advanced-searching-using-cql/)과 [필드](https://developer.atlassian.com/server/confluence/cql-field-reference/)를 참고했다. title, text(제목과 본문), space, type, label, parent, ancestor, container, id, lastmodified에 `=`, `!=`, IN, NOT IN을 쓴다. title과 text의 `~`, `!~`는 대소문자를 무시한 부분 일치로 정했다.
-- 날짜 비교는 UTC 기준으로 `lastmodified >= "2026-01-01"`, `now("-1d")`, `startOfDay()`, `endOfDay()`를 쓸 수 있다. 괄호와 NOT을 지원하며 AND와 OR은 왼쪽부터 결합한다. ORDER BY는 lastmodified, title, id로 정렬한다.
+- creator는 작성자의 username 또는 [`currentUser()`](https://developer.atlassian.com/server/confluence/cql-function-reference/#current-user)를 `=`, `!=`, IN, NOT IN으로 비교한다. 예를 들어 `space = ATLAS AND creator = currentUser() AND created >= now("-7d")`로 내가 최근 만든 문서를 찾는다. 편집해도 creator와 created는 유지한다.
+- 작성일 created와 수정일 lastmodified의 날짜 비교는 UTC 기준이다. `created >= 2026/01/01`, `lastmodified >= "2026-01-01 09:00"`, `now("-1d")`, `startOfDay()`, `endOfDay()`를 쓸 수 있다. created는 `=`, `!=`, `>`, `>=`, `<`, `<=`를 지원한다.
+- 괄호와 NOT을 지원한다. 괄호가 없으면 [CQL 연산자 우선순위](https://developer.atlassian.com/server/confluence/advanced-searching-using-cql/#setting-precedence-of-operators)에 따라 AND와 OR을 왼쪽부터 결합한다. ORDER BY는 created, lastmodified, title, id로 정렬한다.
 
 실제 권한, 검색 색인과 저장 형식 변환은 확인하지 않았다. 모의 테스트 통과는 실제 서버 호환성을 보증하지 않는다.

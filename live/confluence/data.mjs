@@ -30,22 +30,24 @@ export function seedConfluence({ base, started, examples }) {
     }
     return list;
   }
-  function make({ id, title, type, space, parentId, value, date, labels = [] }) {
+  function make({ id, title, type, space, parentId, value, date, labels = [], author = me }) {
     return {
       id, title, type, status: 'current', _links: links('content/' + id), space, parentId, labels,
-      history: { latest: true, createdBy: me, createdDate: date },
-      version: { number: 1, by: me, when: date, minorEdit: false },
+      history: { latest: true, createdBy: author, createdDate: date },
+      version: { number: 1, by: author, when: date, minorEdit: false },
       ...value !== undefined && { body: { storage: { value, representation: 'storage' } } },
     };
   }
   if (examples) {
     const space = { id: '20003', key: 'ATLAS', name: '별빛 지도', type: 'global', status: 'current', _links: links('space/ATLAS') };
+    const other = { type: 'known', username: 'mock.user-b', userKey: 'mock-user-b-key', displayName: 'Synthetic User B' };
     spaces.push(space);
     for (let n = 1; n <= 36; n++) {
       const title = n === 1 ? '별자리 안내' : (n % 2 ? 'Sky notes ' : '관측 기록 ') + n;
       const date = new Date(started - (n - 1) * 86400000).toISOString();
       const parentId = n === 1 ? undefined : n > 12 ? '50002' : '50001';
       records.push(make({ id: String(50000 + n), title, type: 'page', space, date, parentId,
+        author: n % 3 === 0 ? other : me,
         value: '<h2>' + title + '</h2><p>하늘 지도와 별자리 ' + n + ' · Star atlas</p>',
         labels: [{ id: '1', prefix: 'global', name: 'sky' }] }));
     }
