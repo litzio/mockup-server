@@ -1,5 +1,5 @@
 import { createAuth } from '../auth.mjs';
-import { empty, fail, integer, json, object, reply, required, unsupported } from '../http.mjs';
+import { empty, fail, integer, json, object, reply, required, unsupported, uploads } from '../http.mjs';
 import { bare, priorities, related, seedJira, statuses, types } from './data.mjs';
 import { compileJql } from './jql.mjs';
 
@@ -72,7 +72,7 @@ export function createJira({ service, base, examples, now }) {
   const { projects, issues, users, me, files } = seedJira(base, examples);
   const auth = createAuth({ service, base, username: me.name, now });
   const api = base + '/rest/api/2';
-  let nextId = 20000, nextComment = 1000;
+  let nextId = 20000, nextComment = 1000, nextFile = 30000, nextWork = 1;
   const counters = new Map(projects.map(p => [p.key, issues.filter(i => i.fields.project.key === p.key).length]));
   const findIssue = key => issues.find(i => i.key === key || i.id === key);
 
@@ -169,8 +169,68 @@ export function createJira({ service, base, examples, now }) {
     return reply(value, 201);
   }
 
+  function worklog(issue, { method, bytes }, id, options) {
+    const rows = issue.worklogs;
+    const entry = rows.find(row => row.id === id);
+    if (id && !entry) fail(404, 'Worklog not found');
+    if (method === 'GET') return reply(entry ?? page(rows, options, 'worklogs'));
+    if (method === 'DELETE') {
+      rows.splice(rows.indexOf(entry), 1);
+      touch(issue, {}, [{ field: 'worklog', fromString: String(entry.timeSpentSeconds), toString: null }]);
+      return empty();
+    }
+    const data = json(bytes, ['timeSpentSeconds', 'comment', 'started']);
+    const seconds = integer(data.timeSpentSeconds, 1);
+    if (data.comment !== undefined && typeof data.comment !== 'string') fail(400, 'Invalid comment');
+    if (data.started !== undefined && !Number.isFinite(Date.parse(required(data.started, 'started')))) {
+      fail(400, 'Invalid start time');
+    }
+    const updated = touch(issue, {}, [{ field: 'worklog', fromString: asText(entry?.timeSpentSeconds), toString: String(seconds) }]);
+    const changes = { ...data, timeSpentSeconds: seconds, updated, updateAuthor: me };
+    if (entry) return reply(Object.assign(entry, changes));
+    const key = String(nextWork++);
+    const row = { id: key, issueId: issue.id, self: issue.self + '/worklog/' + key,
+      author: me, created: updated, started: updated, ...changes };
+    rows.push(row);
+    return reply(row, 201);
+  }
+
+  async function attach(issue, ctx) {
+    const entries = await uploads(ctx);
+    if (!issues.includes(issue)) fail(404, 'Issue Does Not Exist');
+    const created = touch(issue, {}, entries.map(({ filename }) => ({
+      field: 'attachment', fromString: null, toString: filename,
+    })));
+    const results = entries.map(({ filename, mimeType, bytes }) => {
+      const id = String(nextFile++);
+      const content = base + '/secure/attachment/' + id + '/' + encodeURIComponent(filename);
+      files.set(content, bytes);
+      return { id, filename, mimeType, size: bytes.length, content, author: me, created };
+    });
+    (issue.fields.attachment ??= []).push(...results);
+    return reply(results);
+  }
+
+  function remove(issue) {
+    if (issue.fields.subtasks?.length) fail(409, 'Delete sub-tasks first');
+    issues.splice(issues.indexOf(issue), 1);
+    for (const file of issue.fields.attachment ?? []) files.delete(file.content);
+    for (const { fields } of issues) {
+      if (fields.subtasks) fields.subtasks = fields.subtasks.filter(ref => ref.id !== issue.id);
+      if (fields.issuelinks) fields.issuelinks = fields.issuelinks.filter(link =>
+        (link.inwardIssue ?? link.outwardIssue).id !== issue.id);
+    }
+    return empty();
+  }
+
   function route(ctx) {
     const { path, method, bytes, authorize } = ctx;
+    if (method === 'GET' && /^\/secure\/attachment\/\d+\/[^/]+$/.test(path)) {
+      authorize('download');
+      const data = files.get(base + path);
+      if (!data) fail(404, 'Attachment not found');
+      return reply(data, 200, { 'Content-Disposition': 'attachment' });
+    }
     if (!path.startsWith('/rest/api/2/')) unsupported();
     const resource = path.slice('/rest/api/2/'.length);
     if (method === 'GET') {
@@ -205,20 +265,25 @@ export function createJira({ service, base, examples, now }) {
       authorize('issue');
       return create(bytes);
     }
-    const match = /^issue\/([A-Z][A-Z0-9_]*-[1-9]\d*|[1-9]\d*)(?:\/(assignee|transitions|comment)(?:\/([1-9]\d*))?)?$/.exec(resource);
+    const match = /^issue\/([A-Z][A-Z0-9_]*-[1-9]\d*|[1-9]\d*)(?:\/(assignee|transitions|comment|attachments|worklog)(?:\/([1-9]\d*))?)?$/.exec(resource);
     if (!match) unsupported();
     const [, key, action = 'issue', id] = match;
-    if (id && action !== 'comment') unsupported();
-    const methods = { issue: ['GET', 'PUT'], assignee: ['PUT'], transitions: ['GET', 'POST'],
-      comment: id ? ['GET', 'PUT', 'DELETE'] : ['GET', 'POST'] };
+    const collection = action === 'comment' || action === 'worklog';
+    if (id && !collection) unsupported();
+    const entries = id ? ['GET', 'PUT', 'DELETE'] : ['GET', 'POST'];
+    const methods = { issue: ['GET', 'PUT', 'DELETE'], assignee: ['PUT'], transitions: ['GET', 'POST'],
+      attachments: ['POST'], comment: entries, worklog: entries };
     if (!methods[action].includes(method)) unsupported();
     const args = method === 'GET' && action === 'issue' ? ['fields', 'expand']
-      : method === 'GET' && action === 'comment' && !id ? paging : [];
+      : method === 'GET' && collection && !id ? paging : [];
     const options = authorize(action, args);
     const issue = findIssue(key);
     if (!issue) fail(404, 'Issue Does Not Exist');
     if (action === 'transitions') return transitions(issue, ctx);
     if (action === 'comment') return comment(issue, ctx, id, options);
+    if (action === 'worklog') return worklog(issue, ctx, id, options);
+    if (action === 'attachments') return attach(issue, ctx);
+    if (method === 'DELETE') return remove(issue);
     if (method === 'GET') return reply(projection(options.fields, options.expand)(issue));
     if (action === 'assignee') {
       const { name } = json(bytes, ['name']);

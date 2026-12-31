@@ -75,6 +75,25 @@ export function json(bytes, allowed) {
   return object(data, allowed);
 }
 
+export async function uploads({ headers, bytes }) {
+  if (headers['x-atlassian-token'] !== 'no-check') fail(403, 'XSRF check failed');
+  let form;
+  try {
+    form = await new Response(bytes, { headers: { 'Content-Type': headers['content-type'] } }).formData();
+  } catch {
+    fail(400, 'Expected multipart form data');
+  }
+  const files = [];
+  for (const [name, file] of form.entries()) {
+    if (name !== 'file' || !(file instanceof File) || !file.name || /^[.]{1,2}$|[\\/]/.test(file.name)) {
+      fail(400, 'Expected a file field with a filename');
+    }
+    files.push({ filename: file.name, mimeType: file.type, bytes: Buffer.from(await file.arrayBuffer()) });
+  }
+  if (!files.length) fail(400, 'Missing file');
+  return files;
+}
+
 export function send(res, { status, body, headers }) {
   const binary = Buffer.isBuffer(body);
   res.writeHead(status, {

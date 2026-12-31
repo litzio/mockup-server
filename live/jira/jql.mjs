@@ -1,4 +1,5 @@
 import { fail } from '../http.mjs';
+import { priorities } from './data.mjs';
 
 const dates = new Set(['created', 'updated', 'resolutiondate', 'duedate']);
 const fields = new Set(['project', 'assignee', 'reporter', 'status', 'statuscategory', 'priority',
@@ -182,7 +183,9 @@ export function compileJql(source, user, now) {
       const [a] = values(left, field), [b] = values(right, field);
       if (a == null && b == null) continue;
       if (a == null || b == null) return a == null ? 1 : -1;
-      const diff = compare(a, b);
+      const diff = field === 'priority'
+        ? priorities.findIndex(p => p.name === b) - priorities.findIndex(p => p.name === a)
+        : compare(a, b);
       if (diff) return direction * diff;
     }
     return numeric.compare(left.key, right.key);
