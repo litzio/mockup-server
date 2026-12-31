@@ -54,16 +54,23 @@ export function mutations(db, now, get) {
   function update(ctx, id) {
     ctx.authorize('content');
     const item = get(id, 'any');
-    const data = json(ctx.bytes, ['id', 'type', 'title', 'version', 'status', 'ancestors', 'body']);
+    const restoring = item.status === 'trashed';
+    const fields = ['id', 'type', 'title', 'version', 'status', 'ancestors', 'body', 'space'];
+    const versionFields = ['number', 'minorEdit', 'message'];
+    if (restoring) {
+      // A client may send back its entire read. Restore changes only status and version.
+      fields.push('_links', 'history', 'container', 'metadata');
+      versionFields.push('by', 'when');
+    }
+    const data = json(ctx.bytes, fields);
     if ((data.type !== undefined && data.type !== item.type) || (data.id !== undefined && contentId(data.id) !== item.id)
       || item.type === 'attachment') fail(400, 'Content identity mismatch');
-    const { number, minorEdit = false, message } = object(data.version, ['number', 'minorEdit', 'message']);
+    const { number, minorEdit = false, message } = object(data.version, versionFields);
     if (!Number.isSafeInteger(number) || typeof minorEdit !== 'boolean'
       || (message !== undefined && typeof message !== 'string')) fail(400, 'Invalid version');
     if (number !== item.version.number + 1) fail(409, 'Version conflict');
     if (data.status !== undefined && data.status !== 'current') fail(400, 'Expected current status');
-    if (item.status === 'trashed') {
-      object(data, ['id', 'type', 'version', 'status']);
+    if (restoring) {
       if (data.status !== 'current' || item.trashRoot !== item.id) fail(400, 'Restore the trashed root first');
       if (item.parentId && get(item.parentId, 'any').status !== 'current') fail(409, 'Restore the parent first');
       const family = db.records.filter(row => row.trashRoot === item.id);
@@ -74,6 +81,10 @@ export function mutations(db, now, get) {
       }
     } else {
       if (item.type === 'comment') object(data, ['id', 'type', 'body', 'version', 'status']);
+      if (data.space !== undefined) {
+        const { key } = object(data.space, ['key', 'id', 'name', 'type', 'status', '_links']);
+        if (db.spaceOf(key)?.key !== item.space.key) fail(400, 'Changing space is not supported');
+      }
       if (data.title === undefined && data.body === undefined && data.ancestors === undefined) fail(400, 'Missing changes');
       const title = data.title === undefined ? item.title : required(data.title, 'title');
       if (item.type === 'page') unique(item.space, title, item.id);
@@ -84,7 +95,7 @@ export function mutations(db, now, get) {
       item.body.storage.value = value;
     }
     const when = new Date(Math.max(now(), Date.parse(item.version.when) + 1)).toISOString();
-    item.version = { number, by: db.me, when, minorEdit, ...message && { message } };
+    item.version = { number, by: db.me, when, minorEdit: !restoring && minorEdit, ...!restoring && message && { message } };
     return reply(full(item));
   }
 

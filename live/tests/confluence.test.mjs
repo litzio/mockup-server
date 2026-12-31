@@ -54,6 +54,42 @@ test('find, read, publish, then reject a stale writer without losing the first e
   assert.equal((await call(search('text ~ "겹친 편집"'))).size, 0);
 });
 
+test('page edits accept the current space key but reject changes of space without saving', async t => {
+  const { call } = await open(t);
+  const page = await call(content, post(create('Original')));
+  const edit = { id: page.id, type: 'page', title: 'Edited', body: storage('<p>Changed</p>'),
+    version: { number: 2 }, space: { key: 'ATLAS' } };
+  for (const space of [{ key: 'MOCK' }, { key: 'ABSENT' }, {}, null]) {
+    await call(page._links.self, update({ ...edit, space }, 400));
+  }
+  const original = await call(page._links.self + '?expand=version,body.storage');
+  assert.equal(original.version.number, 1);
+  assert.equal(original.title, page.title);
+  assert.deepEqual(original.body, page.body);
+  const saved = await call(page._links.self, update(edit));
+  assert.equal(saved.title, edit.title);
+  assert.equal(saved.space.key, 'ATLAS');
+  assert.deepEqual(saved.body, edit.body);
+});
+
+test('restore accepts a read-back payload but only changes status and version', async t => {
+  const { call } = await open(t);
+  const page = await call(content, post(create('Keep this', '50001')));
+  const path = page._links.self;
+  await call(path, remove(200));
+  const trashed = await call(path + '?status=trashed&expand=version,space,body.storage,ancestors,history');
+  const restore = { ...trashed, status: 'current', title: 'Ignore this', space: { key: 'MOCK' },
+    ancestors: [], body: storage('<p>Ignored</p>') };
+  await call(path, update(restore, 409));
+  restore.version.number++;
+  const saved = await call(path, update(restore));
+  assert.equal(saved.version.number, 2);
+  assert.equal(saved.status, 'current');
+  for (const key of ['title', 'space', 'body', 'ancestors', 'history']) assert.deepEqual(saved[key], page[key]);
+  assert.equal((await call(search('title = "Ignore this"'))).size, 0);
+  assert.equal((await call(search('title = "Keep this"'))).results[0].id, page.id);
+});
+
 test('create, move, prevent cycles, trash and restore, then permanently delete', async t => {
   const { call } = await open(t);
   const root = await call(content, post(create('Test root')));

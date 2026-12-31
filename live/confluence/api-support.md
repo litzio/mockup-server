@@ -16,8 +16,9 @@
 | GET `/content/{id}` | status(current·trashed·any), expand로 상세 선택 | 기본은 current. 기본 필드와 본문 단독 요청은 기존 응답 모양을 유지 |
 | GET `/content/{id}/child/{type}` | page, comment, attachment 중 하나를 지정해 직계 하위 목록 조회. 첨부는 filename, mediaType으로 선택 | [하위 콘텐츠](https://developer.atlassian.com/server/confluence/rest/v9217/api-group-child-content/). 첨부 목록은 다른 목록과 같이 200으로 정함 |
 | POST `/content` | type=page, title, space.key, body 필수. 부모는 ancestors에 id 한 개. type=comment는 container.id와 body로 작성. 생성 200 | 페이지 제목은 공간 안에서 고유하다. 같은 제목은 409. 댓글은 페이지에만 작성 |
-| PUT `/content/{id}` | version.number를 1 올리고 title, body 또는 ancestors 변경. 댓글은 본문 편집. 응답 200 | 버전 충돌은 409로 정했다. 빈 ancestors는 최상위로 이동한다. 다른 공간이나 자손으로 이동하면 400 |
-| DELETE `/content/{id}` | 현재 페이지를 휴지통으로 이동 200. 댓글은 즉시 삭제 204. status=trashed는 영구 삭제 204 | 복원은 PUT에 status=current와 다음 버전을 전송. 함께 삭제한 하위 항목도 함께 복원한다. 따로 버린 자식이 남은 부모의 영구 삭제는 409로 막는다 |
+| PUT `/content/{id}` | version.number를 1 올리고 title, body 또는 ancestors 변경. [페이지 편집 예시](https://developer.atlassian.com/server/confluence/confluence-rest-api-examples/#update-a-page)처럼 현재 space.key도 함께 전송 가능. 댓글은 본문 편집. 응답 200 | 버전 충돌은 409로 정했다. 빈 ancestors는 최상위로 이동한다. 일반 편집에서 다른 공간을 지정하거나 자손으로 이동하면 400 |
+| DELETE `/content/{id}` | 현재 페이지를 휴지통으로 이동 200. 댓글은 즉시 삭제 204. status=trashed는 영구 삭제 204 | 함께 삭제한 하위 항목도 함께 복원한다. 따로 버린 자식이 남은 부모의 영구 삭제는 409로 막는다 |
+| PUT `/content/{id}` (복원) | 휴지통에 있는 페이지에 status=current와 다음 version.number를 전송. 버전 충돌은 409 | [콘텐츠 상태 변경](https://developer.atlassian.com/server/confluence/rest/v9217/api-group-content-resource/)에 따라 제목, 공간, 본문, 부모를 함께 보내도 복원 시에는 변경하지 않는다 |
 | GET·POST `/content/{id}/label`, DELETE 같은 경로의 `/{name}` 또는 `?name=…` | prefix=global 목록. POST는 name과 선택적 prefix를 담은 객체의 배열. 삭제 204 | [라벨](https://developer.atlassian.com/server/confluence/rest/v9217/api-group-content-labels/). 전역 라벨만 지원하고 같은 이름은 한 번만 등록 |
 | POST `/content/{id}/child/attachment`, GET 응답의 `_links.download` | multipart의 file과 `X-Atlassian-Token: nocheck`가 필요하다. 결과 목록 200, 다운로드는 원본 바이트 | [첨부](https://developer.atlassian.com/server/confluence/rest/v9217/api-group-attachments/). no-check도 허용한다. 누락 403, 같은 페이지의 파일명 중복 409. 파일 버전은 미지원 |
 | GET `/content/search`, `/search` | cql 필수. 전자는 콘텐츠 목록, 후자는 content를 포함한 검색 결과와 totalSize. 후자의 expand에는 `content.` 접두어 필요 | [검색](https://developer.atlassian.com/server/confluence/rest/v9217/api-group-search/). 현재 상태만 즉시 검색 |
