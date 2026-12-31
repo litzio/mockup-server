@@ -9,6 +9,7 @@ const childTypes = {
   ul: ['li'], ol: ['li'], dl: ['dt', 'dd'], tr: ['td', 'th'], colgroup: ['col'],
   table: ['caption', 'colgroup', 'thead', 'tbody', 'tfoot', 'tr'], thead: ['tr'], tbody: ['tr'], tfoot: ['tr'],
 };
+const needsParent = new Set(Object.values(childTypes).flat());
 
 function check(node, parent = '', inParagraph = false) {
   const children = childTypes[parent];
@@ -18,7 +19,7 @@ function check(node, parent = '', inParagraph = false) {
   }
   const { name, attrs } = node;
   if ((!inline.has(name) && !blocks.has(name) && !/^(ac|ri):[\w.-]+$/.test(name))
-    || (children && !children.includes(name)) || (inParagraph && blocks.has(name))) {
+    || (children ? !children.includes(name) : needsParent.has(name)) || (inParagraph && blocks.has(name))) {
     fail(400, 'Unsupported storage element: ' + name);
   }
   if (['br', 'hr', 'img', 'col'].includes(name) && node.children.length) fail(400, 'Expected empty element');

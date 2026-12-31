@@ -1,6 +1,12 @@
 import { empty, fail, json, object, reply, required, unsupported, uploads } from '../http.mjs';
 import { storage } from './storage.mjs';
 
+function contentId(value) {
+  if (Number.isSafeInteger(value) && value > 0) return String(value);
+  if (typeof value === 'string' && /^[1-9]\d*$/.test(value)) return value;
+  fail(400, 'Invalid content id');
+}
+
 export function mutations(db, now, get) {
   let next = 60001, nextLabel = 2;
   const full = db.render('body.storage,space,history,version,ancestors');
@@ -12,7 +18,7 @@ export function mutations(db, now, get) {
   function parentOf(input, space, self) {
     if (!Array.isArray(input) || input.length > 1) fail(400, 'Expected at most one parent');
     if (!input.length) return;
-    const parent = get(required(object(input[0], ['id']).id, 'parent id'));
+    const parent = get(contentId(object(input[0], ['id']).id));
     if (parent.type !== 'page' || parent.space.key !== space.key || parent === self || db.parents(parent).includes(self)) {
       fail(400, 'Invalid page parent');
     }
@@ -32,7 +38,7 @@ export function mutations(db, now, get) {
     } else if (data.type === 'comment') {
       object(data, ['type', 'container', 'body', 'status']);
       const container = object(data.container, ['id', 'type']);
-      const page = get(required(container.id, 'container.id'));
+      const page = get(contentId(container.id));
       if (page.type !== 'page' || (container.type !== undefined && container.type !== 'page')) fail(400, 'Expected page');
       parentId = page.id;
       title = 'Comment on ' + page.title;
@@ -49,7 +55,7 @@ export function mutations(db, now, get) {
     ctx.authorize('content');
     const item = get(id, 'any');
     const data = json(ctx.bytes, ['id', 'type', 'title', 'version', 'status', 'ancestors', 'body']);
-    if ((data.type !== undefined && data.type !== item.type) || (data.id !== undefined && data.id !== item.id)
+    if ((data.type !== undefined && data.type !== item.type) || (data.id !== undefined && contentId(data.id) !== item.id)
       || item.type === 'attachment') fail(400, 'Content identity mismatch');
     const { number, minorEdit = false, message } = object(data.version, ['number', 'minorEdit', 'message']);
     if (!Number.isSafeInteger(number) || typeof minorEdit !== 'boolean'
@@ -96,6 +102,7 @@ export function mutations(db, now, get) {
       return reply({ id: item.id, status: 'trashed' });
     }
     if (status === 'trashed' && item.trashRoot !== item.id) fail(409, 'Purge the trashed root first');
+    if (family.some(row => row.trashRoot !== item.trashRoot)) fail(409, 'Purge separately trashed descendants first');
     for (const row of family) db.records.splice(db.records.indexOf(row), 1);
     return empty();
   }
