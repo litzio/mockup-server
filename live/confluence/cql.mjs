@@ -1,5 +1,5 @@
 import { fail } from '../http.mjs';
-import { fragment } from '../xml.mjs';
+import { xhtml } from './xhtml.mjs';
 
 const lower = value => String(value).toLowerCase();
 const fields = ['title', 'text', 'space', 'type', 'label', 'ancestor', 'parent', 'lastmodified', 'id', 'container'];
@@ -38,7 +38,7 @@ function values(item, field, parents) {
     case 'container': return item.parentId ? [item.parentId] : [];
     case 'label': return item.labels.map(label => label.name);
     case 'lastmodified': return [Date.parse(item.version.when)];
-    case 'text': return [item.title, ...fragment(item.body?.storage.value ?? '').map(textOf)];
+    case 'text': return [item.title, ...xhtml(item.body?.storage.value ?? '').map(textOf)];
     default: return [item[field]];
   }
 }

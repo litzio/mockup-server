@@ -116,7 +116,8 @@ test('field creation, people search, ensureuser, create, stale and successful ME
   assert.deepEqual(field.Choices, ['Gold']);
   assert.equal(field.Title, 'Grade & type');
   await call(create, post(write, data, 409));
-  for (const SchemaXml of ['<Field>', '<Field Type="Bad" Name="A"/>', '<!DOCTYPE field><Field/>', '<Field Name="A" Name="B"/>']) {
+  for (const SchemaXml of ['<Field>', '<Field Type="Bad" Name="A"/>', '<!DOCTYPE field><Field/>', '<Field Name="A" Name="B"/>',
+    '<Field Name="A" Type="Text" DisplayName="A&nbsp;B"/>', '<Field Name="B" Type="Text" DisplayName="&mdash;"/>']) {
     await call(create, post(write, { parameters: { SchemaXml } }, 400));
   }
   assert.deepEqual((await call(fields + '?$select=InternalName')).value.at(-1), { InternalName: 'Grade' });

@@ -29,6 +29,7 @@
 ## 본문과 검색의 모의 규칙
 
 - [저장 형식](https://confluence.atlassian.com/conf92/confluence-storage-format-1477576006.html)을 따라 `body.storage`에 `{"representation":"storage","value":"<p>안내</p>"}`를 쓴다. XHTML 조각의 태그 짝, 속성, 문자 참조, 목록·표·문단 구조를 검사한다. `ac:`와 `ri:` 요소, CDATA를 허용한다. DTD와 외부 엔터티는 거절한다. 전체 XHTML 규격 검증과 매크로 실행은 범위 밖이다.
+- [XHTML 1.0 문자 참조](https://www.w3.org/TR/xhtml1/dtds.html#h-A2)에서 정의한 `&nbsp;`, `&mdash;`, `&ndash;` 등의 이름을 대소문자까지 구분한다. 저장한 본문은 그대로 반환하고 text 검색은 풀어 쓴 글자로 비교한다. 모르는 이름은 400이다. SharePoint 열 XML은 기존의 다섯 가지 기본 이름만 허용한다.
 - [CQL 검색](https://developer.atlassian.com/server/confluence/advanced-searching-using-cql/)과 [필드](https://developer.atlassian.com/server/confluence/cql-field-reference/)를 참고했다. title, text(제목과 본문), space, type, label, parent, ancestor, container, id, lastmodified에 `=`, `!=`, IN, NOT IN을 쓴다. title과 text의 `~`, `!~`는 대소문자를 무시한 부분 일치로 정했다.
 - 날짜 비교는 UTC 기준으로 `lastmodified >= "2026-01-01"`, `now("-1d")`, `startOfDay()`, `endOfDay()`를 쓸 수 있다. 괄호와 NOT을 지원하며 AND와 OR은 왼쪽부터 결합한다. ORDER BY는 lastmodified, title, id로 정렬한다.
 

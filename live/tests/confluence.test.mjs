@@ -120,6 +120,22 @@ test('storage accepts well-formed fragments and rejects malformed updates atomic
   assert.equal((await call(search('title = Bad'))).size, 0);
 });
 
+test('XHTML references are preserved in storage and decoded exactly once for text search', async t => {
+  const { call } = await open(t);
+  const value = '<p>a&nbsp;b &mdash; c</p><p title="&copy;">&ndash;&Alpha;&alpha;&sup2;&frac12;&euro;&rArr;&amp;copy;</p>';
+  const page = await call(content, post({ ...create('References'), body: storage(value) }));
+  const path = page._links.self;
+  assert.equal((await call(path + '?expand=body.storage')).body.storage.value, value);
+  for (const text of ['a\u00a0b — c', '–Αα²½€⇒&copy;']) {
+    assert.deepEqual((await call(search('text ~ "' + text + '"'))).results.map(row => row.id), [page.id]);
+  }
+  assert.equal((await call(search('text ~ "&mdash;"'))).size, 0);
+  for (const bad of ['&unknown;', '&NBSP;', '&nbsp', '&constructor;', '&NoBreak;']) {
+    await call(path, update({ version: { number: 2 }, body: storage('<p>' + bad + '</p>') }, 400));
+  }
+  assert.equal((await call(path + '?expand=body.storage')).body.storage.value, value);
+});
+
 test('labels, comments and attachments remain searchable and follow the page', async t => {
   const { call, auth } = await open(t, { context: '/wiki' });
   const parent = await call(content, post(create('Files')));
