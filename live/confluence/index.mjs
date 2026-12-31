@@ -3,6 +3,7 @@ import { createAuth } from '../auth.mjs';
 import { fail, reply, unsupported } from '../http.mjs';
 import { page, seedConfluence } from './data.mjs';
 import { cqlSearch } from './cql.mjs';
+import { mutations } from './write.mjs';
 
 const paging = ['start', 'limit'];
 const listOptions = [...paging, 'expand'];
@@ -11,6 +12,7 @@ export function createConfluence(options) {
   const { service, base, now } = options;
   const db = seedConfluence(options);
   const auth = createAuth({ service, base, username: db.me.username, now });
+  const write = mutations(db, now, get);
   function error(status, message, ctx) {
     if (status === 401 && ctx.route === 'current' && !ctx.auth) return reply(db.anonymous);
     if (status === 404 && message === 'Not found') message = 'No content found';
@@ -25,6 +27,12 @@ export function createConfluence(options) {
 
   function route(ctx) {
     const { method, authorize } = ctx;
+    if (method === 'GET' && ctx.path.startsWith('/download/attachments/')) {
+      authorize('download');
+      const file = db.records.find(row => row.status === 'current' && row._links.download === ctx.pathname);
+      if (!file) fail(404, 'Attachment not found');
+      return reply(file.bytes, 200, { 'Content-Disposition': 'attachment' });
+    }
     if (!ctx.path.startsWith('/rest/api/')) unsupported();
     const path = ctx.path.slice('/rest/api/'.length).replace(/%7e/ig, '~');
     const collection = rows => reply(page(ctx, rows, base));
@@ -49,6 +57,7 @@ export function createConfluence(options) {
       return collection(current.filter(item => item.space.key === space.key && item.type === 'page')
         .map(db.render(query.expand, true)));
     }
+    if (method === 'POST' && path === 'content') return write.create(ctx);
     if (method === 'GET' && path === 'content') {
       const { spaceKey, type = 'page', status = 'current', title, expand } = authorize('content',
         [...listOptions, 'spaceKey', 'title', 'type', 'status']);
@@ -74,15 +83,36 @@ export function createConfluence(options) {
     const match = /^content\/([1-9]\d*)(?:\/(.*))?$/.exec(path);
     if (!match) unsupported();
     const [, id, action] = match;
+    if (method === 'PUT' && action === undefined) return write.update(ctx, id);
+    if (method === 'DELETE' && action === undefined) return write.remove(ctx, id);
     if (method === 'GET' && action === undefined) {
       const { expand, status } = authorize('content', ['expand', 'status']);
       return reply(db.render(expand)(get(id, status)));
     }
-    if (method === 'GET' && action === 'child/page') {
-      const { expand } = authorize('children', listOptions);
+    if (method === 'POST' && action === 'child/attachment') {
+      if (ctx.headers['x-atlassian-token'] === 'nocheck') ctx.headers['x-atlassian-token'] = 'no-check';
+      return write.attach(ctx, id);
+    }
+    if (method === 'GET' && /^child\/(page|attachment|comment)$/.test(action)) {
+      const type = action.slice(6);
+      const { expand, filename, mediaType } = authorize('children', type === 'attachment'
+        ? [...listOptions, 'filename', 'mediaType'] : listOptions);
       const item = get(id);
-      return collection(current.filter(child => child.type === 'page' && child.parentId === item.id)
+      return collection(current.filter(child => child.type === type && child.parentId === item.id
+        && (filename === undefined || child.title === filename)
+        && (mediaType === undefined || child.extensions?.mediaType === mediaType))
         .map(db.render(expand)));
+    }
+    if (method === 'GET' && action === 'label') {
+      const { prefix = 'global' } = authorize('labels', [...paging, 'prefix']);
+      if (prefix !== 'global') fail(400, 'Only global labels are supported');
+      return collection(get(id).labels);
+    }
+    const label = /^label(?:\/([^/]+))?$/.exec(action);
+    if (label) {
+      let name;
+      try { if (label[1]) name = decodeURIComponent(label[1]); } catch { fail(400, 'Invalid label encoding'); }
+      return write.labels(ctx, id, name);
     }
     unsupported();
   }

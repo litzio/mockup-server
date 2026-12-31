@@ -57,6 +57,7 @@ export function seedConfluence({ base, started, examples }) {
     if (fields.some(name => !supported.includes(name))) fail(400, 'Unsupported content expansion');
     return item => {
       const value = identity(item);
+      if (item.extensions) value.extensions = item.extensions;
       for (const name of fields) {
         if (name === 'body.storage') value.body = item.body;
         else if (name === 'ancestors') value.ancestors = parents(item).map(identity);

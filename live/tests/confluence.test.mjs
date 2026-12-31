@@ -6,6 +6,162 @@ const api = '/rest/api/';
 const content = api + 'content';
 const search = (cql, options) => content + '/search?' + new URLSearchParams({ cql, ...options });
 const open = (t, options) => setup(t, { service: 'confluence', ...options });
+const storage = value => ({ storage: { representation: 'storage', value } });
+const post = (body, status = 200, headers) => ({ method: 'POST', body, status, headers });
+const update = (body, status = 200) => ({ method: 'PUT', body, status });
+const remove = (status = 204) => ({ method: 'DELETE', status });
+const create = (title, parent) => ({ type: 'page', title, space: { key: 'ATLAS' }, body: storage('<p>Page</p>'),
+  ...parent && { ancestors: [{ id: parent }] } });
+
+test('find, read, publish, then reject a stale writer without losing the first edit', async t => {
+  const { call } = await open(t);
+  const query = search('space = ATLAS AND type = page AND title = "별자리 안내"');
+  const found = await call(query);
+  assert.equal(found.size, 1);
+  const path = found.results[0]._links.self;
+  const read = () => call(path + '?expand=body.storage,version,space,history');
+  const first = await read();
+  const second = await read();
+  assert.match(first.body.storage.value, /Star atlas/);
+  const draft = (copy, text) => ({ type: 'page', title: copy.title, version: { number: copy.version.number + 1 },
+    body: storage('<h2>새 기록</h2><p>' + text + '</p>') });
+  const saved = await call(path, update(draft(first, '첫 편집')));
+  assert.equal(saved.version.number, 2);
+  await call(path, update(draft(second, '겹친 편집'), 409));
+  const after = await read();
+  assert.equal(after.version.number, 2);
+  assert.deepEqual(after.body, saved.body);
+  assert.equal((await call(search('text ~ "첫 편집"'))).size, 1);
+  assert.equal((await call(search('text ~ "겹친 편집"'))).size, 0);
+});
+
+test('create, move, prevent cycles, trash and restore, then permanently delete', async t => {
+  const { call } = await open(t);
+  const root = await call(content, post(create('Test root')));
+  await call(content, post(create('Test root'), 409));
+  const child = await call(content, post(create('Child', root.id)));
+  const path = root._links.self;
+  const children = () => call(path + '/child/page?expand=ancestors,body.storage');
+  assert.equal((await children()).results[0].ancestors[0].id, root.id);
+  await call(path, update({ version: { number: 2 }, ancestors: [{ id: child.id }] }, 400));
+  await call(child._links.self, update({ title: 'Renamed', ancestors: [], version: { number: 2 } }));
+  assert.equal((await children()).size, 0);
+  await call(child._links.self, update({ ancestors: [{ id: root.id }], version: { number: 3 } }));
+  assert.equal((await children()).results[0].title, 'Renamed');
+  const query = content + '?spaceKey=ATLAS&status=trashed&type=page&title=Renamed';
+  await call(path, remove(200));
+  await call(path, { status: 404 });
+  await call(child._links.self, { status: 404 });
+  assert.equal((await call(query)).size, 1);
+  assert.equal((await call(path + '?status=trashed')).status, 'trashed');
+  assert.equal((await call(search('title = "Test root"'))).size, 0);
+  await call(path, update({ status: 'current', version: { number: 2 } }));
+  assert.equal((await children()).size, 1);
+  assert.equal((await call(query)).size, 0);
+  await call(path, remove(200));
+  await call(path + '?status=trashed', remove());
+  await call(child._links.self + '?status=any', { status: 404 });
+});
+
+test('storage accepts well-formed fragments and rejects malformed updates atomically', async t => {
+  const { call } = await open(t);
+  const value = '<p title="A &amp; B">안내<br/>다음</p><ac:structured-macro ac:name="code">'
+    + '<ac:plain-text-body><![CDATA[1 < 2]]></ac:plain-text-body></ac:structured-macro>';
+  const sample = await call(content, post({ ...create('Example'), body: storage(value) }));
+  assert.equal(sample.body.storage.value, value);
+  for (const bad of ['<p>open', '<p><b>x</p></b>', '<p>A & B</p>', '<p><br></p>', '<br>text</br>',
+    '<p a="x" a="y"/>', '<p id=foo/>', '<p>&bad;</p>', '<!DOCTYPE html><p/>', '<p>&#0;</p>',
+    '<p><![CDATA[no closing</p>', '<table><p>bad</p></table>', '<p><div/></p>', '<unknown/>', 'plain text', '']) {
+    await call(sample._links.self, update({ title: 'Discarded', body: storage(bad), version: { number: 2 } }, 400));
+  }
+  const after = await call(sample._links.self + '?expand=body.storage,version');
+  assert.equal(after.body.storage.value, value);
+  assert.equal(after.version.number, 1);
+  assert.equal(after.title, 'Example');
+  await call(content, post({ ...create('Bad'), body: { storage: { representation: 'view', value } } }, 400));
+  await call(content, post({ ...create('Bad'), body: storage('<p>') }, 400));
+  assert.equal((await call(search('title = Bad'))).size, 0);
+});
+
+test('labels, comments and attachments remain searchable and follow the page', async t => {
+  const { call, auth } = await open(t, { context: '/wiki' });
+  const parent = await call(content, post(create('Files')));
+  const path = parent._links.self;
+  const labels = path + '/label';
+  const list = [{ prefix: 'global', name: 'notes' }, { name: '하늘' }];
+  assert.equal((await call(labels, post(list))).size, 2);
+  assert.equal((await call(labels, post(list))).size, 2);
+  assert.equal((await call(labels + '?prefix=global')).size, 2);
+  assert.equal((await call(search('label = notes'))).results[0].id, parent.id);
+  assert.equal((await call(path + '?expand=metadata.labels')).metadata.labels.size, 2);
+  await call(labels + '/하늘', remove());
+  await call(labels + '?name=notes', remove());
+  assert.equal((await call(search('label = notes'))).size, 0);
+  const comment = await call(content, post({ type: 'comment', container: { id: parent.id, type: 'page' },
+    body: storage('<p>First comment</p>') }));
+  const comments = path + '/child/comment?expand=body.storage,container';
+  const result = (await call(comments)).results[0];
+  assert.equal(result.container.id, parent.id);
+  assert.deepEqual(result.body, comment.body);
+  await call(comment._links.self, update({ type: 'comment', version: { number: 2 }, body: storage('<p>Next</p>') }));
+  assert.equal((await call(comments)).results[0].body.storage.value, '<p>Next</p>');
+  await call(comment._links.self, remove());
+  assert.equal((await call(comments)).size, 0);
+  const files = path + '/child/attachment';
+  const form = new FormData();
+  form.append('file', new Blob(['file data'], { type: 'text/plain' }), '별 지도.txt');
+  await call(files, post(form, 403));
+  const headers = { ...auth, 'X-Atlassian-Token': 'nocheck' };
+  const added = (await call(files, post(form, 200, headers))).results[0];
+  await call(files, post(form, 409, headers));
+  assert.equal((await call(files + '?filename=별%20지도.txt&mediaType=text/plain')).results[0].extensions.fileSize, 9);
+  const download = new URL(added._links.download, added._links.base).href;
+  assert.equal(await call(download), 'file data');
+  await call(download, { headers: {}, status: 401 });
+  assert.equal((await call(search('type=attachment AND container=' + parent.id))).size, 1);
+  await call(path, remove(200));
+  await call(download, { status: 404 });
+  await call(path, update({ status: 'current', version: { number: 2 } }));
+  assert.equal(await call(download), 'file data');
+});
+
+test('existing aliases, anonymous response, login and PAT, permission errors and unsupported options', async t => {
+  const { call, admin, username, password } = await open(t);
+  const current = api + 'user/current';
+  const spaces = api + 'space';
+  assert.equal((await call(spaces)).size, 4);
+  assert.equal((await call(spaces + '?type=personal')).results[0].key, '~mock.user-a');
+  assert.equal((await call(spaces + '?spaceKey=MOCK')).size, 1);
+  const personal = spaces + '/~mock.user-a/content/page';
+  const plain = await call(personal + '?start=1&limit=2');
+  const encoded = await call(personal.replace('~', '%7E') + '?%6Cimit=%32&%73tart=%31');
+  assert.deepEqual(encoded.results, plain.results);
+  assert.equal((await call(spaces + '/ATLAS/content/page?expand=body.storage&limit=3')).results.length, 3);
+  assert.equal((await call(current, { headers: {} })).type, 'anonymous');
+  await call(spaces + '/ABSENT', { headers: {}, status: 401 });
+  await call(spaces + '/ABSENT', { status: 404 });
+  assert.match(await call('/login.action', { headers: {} }), /<form/);
+  const login = await call('/rest/auth/1/session', post({ username, password }, 200, {}));
+  const browser = { Cookie: 'JSESSIONID=' + login.session.value };
+  assert.equal((await call(current, { headers: browser })).username, username);
+  await call(content, post(create('XSRF'), 403, browser));
+  const token = await call('/rest/pat/latest/tokens', post({ name: 'read' }, 201, { ...browser, 'X-Atlassian-Token': 'no-check' }));
+  const headers = { Authorization: 'Bearer ' + token.rawToken };
+  assert.equal((await call(spaces, { headers })).size, 4);
+  await call('/rest/pat/latest/tokens/' + token.id, remove());
+  await call(spaces, { headers, status: 401 });
+  await admin('expire');
+  await call(spaces, { headers: browser, status: 401 });
+  for (const status of [403, 404, 500]) {
+    await admin('fault', { status });
+    assert.equal((await call(spaces, { status })).statusCode, status);
+  }
+  for (const url of [content + '/50001?unknown=x', api + 'bad', spaces + '?limit=2&limit=1']) {
+    assert.equal((await call(url, { status: 404 })).mockError, 'UNSUPPORTED_REQUEST');
+  }
+  await call(content + '/50001?expand=unknown', { status: 400 });
+  await call(spaces + '?limit=0', { status: 400 });
+});
 
 test('CQL across spaces, text, dates, labels and page tree with continuation links', async t => {
   const { call } = await open(t, { now: () => Date.UTC(2027, 0, 8, 9) });
